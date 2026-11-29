@@ -7,6 +7,7 @@ from typing import Optional
 
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QPainter, QPixmap
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from .config import AppConfig, load_config, save_config
@@ -112,7 +113,15 @@ class SeasonsApp:
         menu.addAction(quit_action)
 
         self.tray.setContextMenu(menu)
+        self.tray.activated.connect(self._on_tray_activated)
         self.tray.show()
+
+    def _on_tray_activated(self, reason) -> None:
+        if reason in (
+            QSystemTrayIcon.ActivationReason.Trigger,
+            QSystemTrayIcon.ActivationReason.DoubleClick,
+        ):
+            self._open_settings()
 
     def _restart_sync_timer(self) -> None:
         interval_ms = max(5, self.cfg.sync_interval_minutes) * 60_000
@@ -170,10 +179,35 @@ class SeasonsApp:
         )
 
 
+_SINGLE_INSTANCE_KEY = "seasons-desktop-single-instance"
+
+
 def main() -> None:
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
-    _controller = SeasonsApp(app)
+
+    # If another instance is already running, ask it to show its window and exit
+    probe = QLocalSocket()
+    probe.connectToServer(_SINGLE_INSTANCE_KEY)
+    if probe.waitForConnected(250):
+        probe.write(b"show")
+        probe.waitForBytesWritten(250)
+        probe.disconnectFromServer()
+        sys.exit(0)
+
+    QLocalServer.removeServer(_SINGLE_INSTANCE_KEY)
+    server = QLocalServer(app)
+    server.listen(_SINGLE_INSTANCE_KEY)
+
+    controller = SeasonsApp(app)
+
+    def _on_new_connection() -> None:
+        conn = server.nextPendingConnection()
+        if conn:
+            conn.close()
+        controller._open_settings()
+
+    server.newConnection.connect(_on_new_connection)
     sys.exit(app.exec())
 
 
