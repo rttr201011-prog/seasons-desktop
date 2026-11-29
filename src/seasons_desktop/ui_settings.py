@@ -111,6 +111,13 @@ class SettingsDialog(QDialog):
         self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.api_key_label = QLabel("API-ключ:")
         form2.addRow(self.api_key_label, self.api_key_edit)
+
+        self.api_hint_label = QLabel()
+        self.api_hint_label.setWordWrap(True)
+        self.api_hint_label.setOpenExternalLinks(True)
+        self.api_hint_label.setStyleSheet("color: #93a7c8; font-size: 11px;")
+        form2.addRow("", self.api_hint_label)
+
         self.provider_combo.currentIndexChanged.connect(self._toggle_api_key_row)
         self._toggle_api_key_row()
 
@@ -243,9 +250,29 @@ class SettingsDialog(QDialog):
         self.coords_label.setText(f"{self._selected_lat:.4f}, {self._selected_lon:.4f}")
 
     def _toggle_api_key_row(self) -> None:
-        needs_key = self.provider_combo.currentData() in ("yandex", "gismeteo", "openweather")
+        provider = self.provider_combo.currentData()
+        needs_key = provider in ("yandex", "gismeteo", "openweather")
         self.api_key_label.setVisible(needs_key)
         self.api_key_edit.setVisible(needs_key)
+        self.api_hint_label.setVisible(needs_key)
+        hints = {
+            "yandex": (
+                'Ключ Яндекс Погоды: зарегистрируйтесь в '
+                '<a href="https://developer.tech.yandex.ru/" style="color:#6ea8fe;">Кабинете разработчика Яндекса</a>, '
+                'подключите «API Яндекс.Погоды» и скопируйте ключ (X-Yandex-Weather-Key).'
+            ),
+            "gismeteo": (
+                'Токен Gismeteo: запросите доступ на '
+                '<a href="https://www.gismeteo.ru/api/" style="color:#6ea8fe;">gismeteo.ru/api</a> '
+                '(токен приходит на почту после регистрации приложения, заголовок X-Gismeteo-Token).'
+            ),
+            "openweather": (
+                'Ключ OpenWeatherMap: создайте бесплатный аккаунт на '
+                '<a href="https://home.openweathermap.org/api_keys" style="color:#6ea8fe;">openweathermap.org/api_keys</a> '
+                'и скопируйте ключ.'
+            ),
+        }
+        self.api_hint_label.setText(hints.get(provider, ""))
 
     def _on_save(self) -> None:
         city_text = self.city_edit.text().strip()
