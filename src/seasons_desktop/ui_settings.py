@@ -71,12 +71,23 @@ class SettingsDialog(QDialog):
         form2.addRow("Координаты:", self.coords_label)
 
         self.provider_combo = QComboBox()
-        self.provider_combo.addItem("Open-Meteo (бесплатно, без ключа)", "open-meteo")
-        self.provider_combo.addItem("wttr.in (резервный)", "wttr")
+        self.provider_combo.addItem("Open-Meteo (зарубежный, без ключа)", "open-meteo")
+        self.provider_combo.addItem("wttr.in (зарубежный, без ключа)", "wttr")
+        self.provider_combo.addItem("Яндекс Погода (нужен API-ключ)", "yandex")
+        self.provider_combo.addItem("Gismeteo (нужен API-токен)", "gismeteo")
+        self.provider_combo.addItem("OpenWeatherMap (зарубежный, нужен API-ключ)", "openweather")
         idx = self.provider_combo.findData(cfg.weather_provider)
         if idx >= 0:
             self.provider_combo.setCurrentIndex(idx)
         form2.addRow("Сервис погоды:", self.provider_combo)
+
+        self.api_key_edit = QLineEdit(cfg.weather_api_key)
+        self.api_key_edit.setPlaceholderText("Вставьте API-ключ (для Яндекс / Gismeteo / OWM)")
+        self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.api_key_label = QLabel("API-ключ:")
+        form2.addRow(self.api_key_label, self.api_key_edit)
+        self.provider_combo.currentIndexChanged.connect(self._toggle_api_key_row)
+        self._toggle_api_key_row()
 
         self.sync_spin = QSpinBox()
         self.sync_spin.setRange(5, 60)
@@ -203,11 +214,17 @@ class SettingsDialog(QDialog):
         self._selected_lon = loc["longitude"]
         self.coords_label.setText(f"{self._selected_lat:.4f}, {self._selected_lon:.4f}")
 
+    def _toggle_api_key_row(self) -> None:
+        needs_key = self.provider_combo.currentData() in ("yandex", "gismeteo", "openweather")
+        self.api_key_label.setVisible(needs_key)
+        self.api_key_edit.setVisible(needs_key)
+
     def _on_save(self) -> None:
         self.cfg.city = self.city_edit.text().strip() or self.cfg.city
         self.cfg.latitude = self._selected_lat
         self.cfg.longitude = self._selected_lon
         self.cfg.weather_provider = self.provider_combo.currentData()
+        self.cfg.weather_api_key = self.api_key_edit.text().strip()
         self.cfg.sync_interval_minutes = self.sync_spin.value()
         self.cfg.season_mode = self.season_combo.currentData()
         self.cfg.intensity_scale = self.intensity_spin.value()
