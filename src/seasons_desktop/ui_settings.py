@@ -124,10 +124,6 @@ class SettingsDialog(QDialog):
         self.chk_plow.setChecked(cfg.show_snowplow)
         layout.addWidget(self.chk_plow)
 
-        self.chk_icon_snow = QCheckBox("Снег слегка заметает левые иконки")
-        self.chk_icon_snow.setChecked(cfg.enable_icon_snow)
-        layout.addWidget(self.chk_icon_snow)
-
         self.chk_autostart = QCheckBox("Запускать автоматически при входе в систему")
         self.chk_autostart.setChecked(cfg.autostart)
         layout.addWidget(self.chk_autostart)
@@ -247,7 +243,7 @@ class SettingsDialog(QDialog):
         self.cfg.season_mode = self.season_combo.currentData()
         self.cfg.intensity_scale = self.intensity_spin.value()
         self.cfg.show_plow = self.chk_plow.isChecked()
-        self.cfg.enable_icon_snow = self.chk_icon_snow.isChecked()
+        self.cfg.enable_icon_snow = False
         self.cfg.autostart = self.chk_autostart.isChecked()
         self.cfg.configured = True
         self.on_apply(self.cfg)

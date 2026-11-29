@@ -19,7 +19,7 @@ class AppConfig:
     intensity_scale: float = 1.0
     show_sun: bool = True
     show_snowplow: bool = True
-    enable_icon_snow: bool = True
+    enable_icon_snow: bool = False
     sun_behind_icons: bool = True
     autostart: bool = False
     configured: bool = False
