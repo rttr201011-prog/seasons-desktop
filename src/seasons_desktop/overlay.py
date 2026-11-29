@@ -303,11 +303,12 @@ class OverlayWindow(QWidget):
             self._icon_refresh_timer = 0.0
             self._refresh_icon_positions()
 
-        # Icon snow accumulation on real icons & spring melting
-        if season == "winter" and self.cfg.enable_icon_snow:
-            grow = 0.35 * (self.snapshot.intensity if self.snapshot else 0.5) * dt
-            for i in range(len(self._icon_snow)):
-                self._icon_snow[i] = min(7.0, self._icon_snow[i] + grow * random.uniform(0.6, 1.2))
+        # Keep snow in winter; melt smoothly in spring/summer/autumn
+        if season == "winter":
+            if self.cfg.enable_icon_snow:
+                grow = 0.35 * (self.snapshot.intensity if self.snapshot else 0.5) * dt
+                for i in range(len(self._icon_snow)):
+                    self._icon_snow[i] = min(7.0, self._icon_snow[i] + grow * random.uniform(0.6, 1.2))
         else:
             # Spring / Summer / Autumn melt snow smoothly!
             melt_rate = 2.6 if season == "spring" else 4.0
