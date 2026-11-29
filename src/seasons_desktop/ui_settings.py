@@ -262,9 +262,10 @@ class SettingsDialog(QDialog):
                 'подключите «API Яндекс.Погоды» и скопируйте ключ (X-Yandex-Weather-Key).'
             ),
             "gismeteo": (
-                'Токен Gismeteo: запросите доступ на '
-                '<a href="https://www.gismeteo.ru/api/" style="color:#6ea8fe;">gismeteo.ru/api</a> '
-                '(токен приходит на почту после регистрации приложения, заголовок X-Gismeteo-Token).'
+                'Токен Gismeteo: выдаётся по запросу на '
+                '<a href="mailto:b2b@gismeteo.ru" style="color:#6ea8fe;">b2b@gismeteo.ru</a> '
+                '(<a href="https://docs.gismeteo.net/v4/weather/" style="color:#6ea8fe;">документация API v4</a>, '
+                'заголовок X-Gismeteo-Token).'
             ),
             "openweather": (
                 'Ключ OpenWeatherMap: создайте бесплатный аккаунт на '

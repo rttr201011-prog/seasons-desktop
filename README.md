@@ -13,7 +13,7 @@
 ## Где взять API-ключ (если выбрали Яндекс Погоду, Gismeteo или OpenWeatherMap)
 - **Open-Meteo** и **wttr.in** работают сразу без ключа.
 - **Яндекс Погода**: зарегистрируйтесь в [Кабинете разработчика Яндекса](https://developer.tech.yandex.ru/), подключите API Яндекс.Погоды и вставьте ключ в поле «API-ключ».
-- **Gismeteo**: оставьте заявку на [gismeteo.ru/api](https://www.gismeteo.ru/api/) — токен (`X-Gismeteo-Token`) придёт на почту.
+- **Gismeteo**: напишите запрос на `b2b@gismeteo.ru` ([документация API v4](https://docs.gismeteo.net/v4/weather/)) — токен (`X-Gismeteo-Token`) выдают по заявке.
 - **OpenWeatherMap**: создайте бесплатный ключ в разделе [openweathermap.org/api_keys](https://home.openweathermap.org/api_keys).
 
 ## Запуск из исходников
