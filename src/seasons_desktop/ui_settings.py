@@ -216,5 +216,6 @@ class SettingsDialog(QDialog):
         self.cfg.show_snowplow = self.chk_plow.isChecked()
         self.cfg.enable_icon_snow = self.chk_icon_snow.isChecked()
         self.cfg.autostart = self.chk_autostart.isChecked()
+        self.cfg.configured = True
         self.on_apply(self.cfg)
         self.accept()

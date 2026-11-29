@@ -71,6 +71,8 @@ class SeasonsApp:
         self.sun_timer.start(60_000)
 
         self.refresh_weather_async()
+        if not self.cfg.configured:
+            QTimer.singleShot(300, self._open_settings)
 
     def _setup_tray(self) -> None:
         self.tray = QSystemTrayIcon(_create_tray_icon(), self.qt_app)
@@ -127,6 +129,8 @@ class SeasonsApp:
         self.cfg.season_mode = mode
         save_config(self.cfg)
         self.refresh_weather_async()
+        if not self.cfg.configured:
+            QTimer.singleShot(300, self._open_settings)
 
     def _open_settings(self) -> None:
         dlg = SettingsDialog(self.cfg, self.snapshot, self._apply_config)
@@ -145,6 +149,8 @@ class SeasonsApp:
         self.sky.update()
         self.overlay.update()
         self.refresh_weather_async()
+        if not self.cfg.configured:
+            QTimer.singleShot(300, self._open_settings)
 
     def _tick_sun_only(self) -> None:
         from datetime import datetime

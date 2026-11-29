@@ -21,6 +21,7 @@ class AppConfig:
     enable_icon_snow: bool = True
     sun_behind_icons: bool = True
     autostart: bool = False
+    configured: bool = False
 
 
 def get_config_dir() -> Path:
