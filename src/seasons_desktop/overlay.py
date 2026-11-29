@@ -283,18 +283,13 @@ class OverlayWindow(QWidget):
             if p.y >= self._taskbar_y:
                 if p.kind == "snow" and season == "winter":
                     idx = max(0, min(len(self._snow_bins) - 1, int(p.x // self.BIN_WIDTH)))
-                    self._snow_bins[idx] = min(
-                        self.MAX_TASKBAR_SNOW, self._snow_bins[idx] + p.size * 0.24
-                    )
-                    # Spread slightly to neighbors for smooth drifts
-                    if idx > 0:
-                        self._snow_bins[idx - 1] = min(
-                            self.MAX_TASKBAR_SNOW, self._snow_bins[idx - 1] + p.size * 0.09
-                        )
-                    if idx + 1 < len(self._snow_bins):
-                        self._snow_bins[idx + 1] = min(
-                            self.MAX_TASKBAR_SNOW, self._snow_bins[idx + 1] + p.size * 0.09
-                        )
+                    weights = ((-2, 0.28), (-1, 0.52), (0, 0.85), (1, 0.52), (2, 0.28))
+                    for off, w_factor in weights:
+                        b = idx + off
+                        if 0 <= b < len(self._snow_bins):
+                            self._snow_bins[b] = min(
+                                self.MAX_TASKBAR_SNOW, self._snow_bins[b] + p.size * w_factor
+                            )
                 continue
 
             if len(kept) < target + 35:
@@ -332,7 +327,7 @@ class OverlayWindow(QWidget):
             and self._snow_bins
         ):
             avg_snow = sum(self._snow_bins) / len(self._snow_bins)
-            if avg_snow >= 5.2:
+            if avg_snow >= 4.2:
                 self.trigger_snowplow()
 
         # Move snowplow and clear snowdrifts
