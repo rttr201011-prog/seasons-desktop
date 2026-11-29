@@ -12,7 +12,7 @@ class AppConfig:
     city: str = "Moscow"
     latitude: float = 55.7558
     longitude: float = 37.6173
-    weather_provider: str = "open-meteo"  # "open-meteo" | "wttr" | "yandex" | "gismeteo" | "openweather"
+    weather_provider: str = "yandex"
     weather_api_key: str = ""
     sync_interval_minutes: int = 20
     season_mode: str = "auto"  # "auto" | "winter" | "spring" | "summer" | "autumn"

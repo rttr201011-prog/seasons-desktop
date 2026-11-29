@@ -95,31 +95,20 @@ class SettingsDialog(QDialog):
         self.coords_label = QLabel(f"{cfg.latitude:.4f}, {cfg.longitude:.4f}")
         form2.addRow("Координаты:", self.coords_label)
 
-        self.provider_combo = QComboBox()
-        self.provider_combo.addItem("Open-Meteo (зарубежный, без ключа)", "open-meteo")
-        self.provider_combo.addItem("wttr.in (зарубежный, без ключа)", "wttr")
-        self.provider_combo.addItem("Яндекс Погода (нужен API-ключ)", "yandex")
-        self.provider_combo.addItem("Gismeteo (нужен API-токен)", "gismeteo")
-        self.provider_combo.addItem("OpenWeatherMap (зарубежный, нужен API-ключ)", "openweather")
-        idx = self.provider_combo.findData(cfg.weather_provider)
-        if idx >= 0:
-            self.provider_combo.setCurrentIndex(idx)
-        form2.addRow("Сервис погоды:", self.provider_combo)
-
         self.api_key_edit = QLineEdit(cfg.weather_api_key)
-        self.api_key_edit.setPlaceholderText("Вставьте API-ключ (для Яндекс / Gismeteo / OWM)")
+        self.api_key_edit.setPlaceholderText("Вставьте ключ Яндекс Погоды (необязательно)")
         self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.api_key_label = QLabel("API-ключ:")
-        form2.addRow(self.api_key_label, self.api_key_edit)
+        form2.addRow("API-ключ (Яндекс Погода):", self.api_key_edit)
 
-        self.api_hint_label = QLabel()
+        self.api_hint_label = QLabel(
+            'Получить ключ: <a href="https://developer.tech.yandex.ru/" style="color:#6ea8fe;">'
+            'developer.tech.yandex.ru</a> → подключить «API Яндекс.Погоды». '
+            'Если ключ не указан, погода берётся автоматически.'
+        )
         self.api_hint_label.setWordWrap(True)
         self.api_hint_label.setOpenExternalLinks(True)
         self.api_hint_label.setStyleSheet("color: #93a7c8; font-size: 11px;")
         form2.addRow("", self.api_hint_label)
-
-        self.provider_combo.currentIndexChanged.connect(self._toggle_api_key_row)
-        self._toggle_api_key_row()
 
         self.sync_spin = QSpinBox()
         self.sync_spin.setRange(5, 60)
@@ -249,32 +238,6 @@ class SettingsDialog(QDialog):
         self._city_dirty = False
         self.coords_label.setText(f"{self._selected_lat:.4f}, {self._selected_lon:.4f}")
 
-    def _toggle_api_key_row(self) -> None:
-        provider = self.provider_combo.currentData()
-        needs_key = provider in ("yandex", "gismeteo", "openweather")
-        self.api_key_label.setVisible(needs_key)
-        self.api_key_edit.setVisible(needs_key)
-        self.api_hint_label.setVisible(needs_key)
-        hints = {
-            "yandex": (
-                'Ключ Яндекс Погоды: зарегистрируйтесь в '
-                '<a href="https://developer.tech.yandex.ru/" style="color:#6ea8fe;">Кабинете разработчика Яндекса</a>, '
-                'подключите «API Яндекс.Погоды» и скопируйте ключ (X-Yandex-Weather-Key).'
-            ),
-            "gismeteo": (
-                'Токен Gismeteo: выдаётся по запросу на '
-                '<a href="mailto:b2b@gismeteo.ru" style="color:#6ea8fe;">b2b@gismeteo.ru</a> '
-                '(<a href="https://docs.gismeteo.net/v4/weather/" style="color:#6ea8fe;">документация API v4</a>, '
-                'заголовок X-Gismeteo-Token).'
-            ),
-            "openweather": (
-                'Ключ OpenWeatherMap: создайте бесплатный аккаунт на '
-                '<a href="https://home.openweathermap.org/api_keys" style="color:#6ea8fe;">openweathermap.org/api_keys</a> '
-                'и скопируйте ключ.'
-            ),
-        }
-        self.api_hint_label.setText(hints.get(provider, ""))
-
     def _on_save(self) -> None:
         city_text = self.city_edit.text().strip()
         if city_text and self._city_dirty:
@@ -294,7 +257,7 @@ class SettingsDialog(QDialog):
         self.cfg.city = city_text or self.cfg.city
         self.cfg.latitude = self._selected_lat
         self.cfg.longitude = self._selected_lon
-        self.cfg.weather_provider = self.provider_combo.currentData()
+        self.cfg.weather_provider = "yandex"
         self.cfg.weather_api_key = self.api_key_edit.text().strip()
         self.cfg.sync_interval_minutes = self.sync_spin.value()
         self.cfg.season_mode = self.season_combo.currentData()
