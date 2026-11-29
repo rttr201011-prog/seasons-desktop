@@ -95,26 +95,11 @@ class SettingsDialog(QDialog):
         self.coords_label = QLabel(f"{cfg.latitude:.4f}, {cfg.longitude:.4f}")
         form2.addRow("Координаты:", self.coords_label)
 
-        self.api_key_edit = QLineEdit(cfg.weather_api_key)
-        self.api_key_edit.setPlaceholderText("Вставьте ключ Яндекс Погоды (необязательно)")
-        self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        form2.addRow("API-ключ (Яндекс Погода):", self.api_key_edit)
-
-        self.api_hint_label = QLabel(
-            'Получить ключ: <a href="https://developer.tech.yandex.ru/" style="color:#6ea8fe;">'
-            'developer.tech.yandex.ru</a> → подключить «API Яндекс.Погоды». '
-            'Если ключ не указан, погода берётся автоматически.'
-        )
-        self.api_hint_label.setWordWrap(True)
-        self.api_hint_label.setOpenExternalLinks(True)
-        self.api_hint_label.setStyleSheet("color: #93a7c8; font-size: 11px;")
-        form2.addRow("", self.api_hint_label)
-
         self.sync_spin = QSpinBox()
         self.sync_spin.setRange(5, 60)
         self.sync_spin.setSuffix(" мин")
         self.sync_spin.setValue(cfg.sync_interval_minutes)
-        form2.addRow("Обновление погоды и солнца:", self.sync_spin)
+        form2.addRow("Обновление погоды:", self.sync_spin)
 
         self.season_combo = QComboBox()
         self.season_combo.addItem("Авто (по погоде и календарю)", "auto")
@@ -257,8 +242,7 @@ class SettingsDialog(QDialog):
         self.cfg.city = city_text or self.cfg.city
         self.cfg.latitude = self._selected_lat
         self.cfg.longitude = self._selected_lon
-        self.cfg.weather_provider = "yandex"
-        self.cfg.weather_api_key = self.api_key_edit.text().strip()
+        self.cfg.weather_provider = "open-meteo"
         self.cfg.sync_interval_minutes = self.sync_spin.value()
         self.cfg.season_mode = self.season_combo.currentData()
         self.cfg.intensity_scale = self.intensity_spin.value()
