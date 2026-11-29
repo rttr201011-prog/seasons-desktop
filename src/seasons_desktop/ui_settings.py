@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Callable, Optional
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -36,7 +38,29 @@ class SettingsDialog(QDialog):
         self.cfg = cfg
         self.on_apply = on_apply
         self.setWindowTitle("Seasons Desktop — Настройки")
-        self.setMinimumWidth(440)
+        self.setMinimumWidth(470)
+        icon_path = Path(__file__).resolve().parent.parent.parent / "assets" / "icon.png"
+        if icon_path.exists():
+            self.setWindowIcon(QIcon(str(icon_path)))
+        self.setStyleSheet(
+            """
+            QDialog { background: #131822; color: #e8eef8; font-size: 13px; }
+            QLabel { color: #d6e0f0; }
+            QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QListWidget {
+                background: #1c2333; color: #f1f5f9; border: 1px solid #2e3952;
+                border-radius: 6px; padding: 5px 8px;
+            }
+            QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {
+                border: 1px solid #5b9bff;
+            }
+            QPushButton {
+                background: #253047; color: #eef4ff; border: 1px solid #354463;
+                border-radius: 6px; padding: 6px 14px; font-weight: 500;
+            }
+            QPushButton:hover { background: #2f3e5c; }
+            QCheckBox { color: #dbe6f6; spacing: 8px; }
+            """
+        )
 
         layout = QVBoxLayout(self)
 

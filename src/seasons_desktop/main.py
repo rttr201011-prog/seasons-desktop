@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 import threading
+from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -17,6 +18,9 @@ from .weather import WeatherSnapshot, fallback_snapshot, fetch_weather
 
 
 def _create_tray_icon() -> QIcon:
+    icon_path = Path(__file__).resolve().parent.parent.parent / "assets" / "icon.png"
+    if icon_path.exists():
+        return QIcon(str(icon_path))
     pm = QPixmap(64, 64)
     pm.fill(QColor(0, 0, 0, 0))
     p = QPainter(pm)

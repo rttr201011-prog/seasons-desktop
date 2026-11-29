@@ -23,7 +23,7 @@ jobs:
 
       - name: Build Windows binary
         run: |
-          pyinstaller --noconfirm --windowed --name SeasonsDesktop --paths src src/seasons_desktop/main.py
+          pyinstaller --noconfirm --windowed --name SeasonsDesktop --icon assets/icon.ico --add-data "assets;assets" --paths src src/seasons_desktop/main.py
 
       - name: Install Inno Setup & build Windows 10/11 installer
         run: |
@@ -52,7 +52,7 @@ jobs:
 
       - name: Build Linux binary
         run: |
-          pyinstaller --noconfirm --windowed --name SeasonsDesktop --paths src src/seasons_desktop/main.py
+          pyinstaller --noconfirm --windowed --name SeasonsDesktop --add-data "assets:assets" --paths src src/seasons_desktop/main.py
 
       - name: Build .deb package & tar.gz
         run: |

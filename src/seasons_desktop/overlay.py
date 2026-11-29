@@ -332,6 +332,15 @@ class OverlayWindow(QWidget):
         # Update particles
         kept: list[Particle] = []
         for p in self._particles:
+            if p.kind == "exhaust":
+                p.x += p.vx * dt
+                p.y += p.vy * dt
+                p.size += 7.0 * dt
+                p.alpha -= 0.75 * dt
+                if p.alpha > 0.04:
+                    kept.append(p)
+                continue
+
             if p.kind == "spray":
                 p.vy += 420.0 * dt
                 p.x += p.vx * dt
@@ -423,6 +432,24 @@ class OverlayWindow(QWidget):
                     cleared += self._snow_bins[idx]
                     self._snow_bins[idx] = 0.0
 
+            # Exhaust puffs from snowplow pipe
+            if random.random() < 0.25:
+                self._particles.append(
+                    Particle(
+                        x=self._plow_x - 22.0 * self._plow_dir,
+                        y=self._taskbar_y - 42.0,
+                        vx=-self._plow_dir * random.uniform(12, 28),
+                        vy=random.uniform(-34, -18),
+                        size=random.uniform(3.0, 5.5),
+                        alpha=0.45,
+                        angle=0.0,
+                        spin=0.0,
+                        phase=0.0,
+                        kind="exhaust",
+                        color=QColor(210, 218, 228),
+                    )
+                )
+
             # Spawn flying snow spray when scooping snow
             if cleared > 1.5 and random.random() < 0.75:
                 for _ in range(2):
@@ -495,17 +522,25 @@ class OverlayWindow(QWidget):
         path = QPainterPath()
         base_y = float(self._taskbar_y) + 2.0
         path.moveTo(0.0, base_y)
-        for i, h_val in enumerate(self._snow_bins):
-            x = i * self.BIN_WIDTH
-            path.lineTo(x, base_y - h_val)
+        prev_x = 0.0
+        prev_y = base_y - self._snow_bins[0]
+        path.lineTo(prev_x, prev_y)
+        for i in range(1, len(self._snow_bins)):
+            cx = i * self.BIN_WIDTH
+            cy = base_y - self._snow_bins[i]
+            mid_x = (prev_x + cx) * 0.5
+            mid_y = (prev_y + cy) * 0.5
+            path.quadTo(prev_x, prev_y, mid_x, mid_y)
+            prev_x, prev_y = cx, cy
         path.lineTo(len(self._snow_bins) * self.BIN_WIDTH, base_y)
         path.closeSubpath()
 
         grad = QLinearGradient(0, base_y - self.MAX_TASKBAR_SNOW, 0, base_y)
-        grad.setColorAt(0.0, QColor(250, 253, 255, 235))
-        grad.setColorAt(1.0, QColor(218, 234, 248, 220))
+        grad.setColorAt(0.0, QColor(252, 254, 255, 242))
+        grad.setColorAt(0.6, QColor(232, 244, 255, 232))
+        grad.setColorAt(1.0, QColor(204, 226, 246, 220))
         painter.setBrush(grad)
-        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setPen(QPen(QColor(255, 255, 255, 160), 1.0))
         painter.drawPath(path)
 
     def _draw_snowplow(self, painter: QPainter, x: float, ground_y: float, direction: int) -> None:
@@ -603,20 +638,47 @@ class OverlayWindow(QWidget):
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(c)
 
-        if p.kind in ("snow", "spray"):
-            painter.drawEllipse(QPointF(p.x, p.y), p.size, p.size)
+        if p.kind in ("snow", "spray", "exhaust"):
+            if p.kind == "snow" and p.size > 4.2:
+                glow = QRadialGradient(QPointF(p.x, p.y), p.size * 1.4)
+                glow.setColorAt(0.0, c)
+                glow.setColorAt(1.0, QColor(c.red(), c.green(), c.blue(), 0))
+                painter.setBrush(glow)
+                painter.drawEllipse(QPointF(p.x, p.y), p.size * 1.4, p.size * 1.4)
+            else:
+                painter.drawEllipse(QPointF(p.x, p.y), p.size, p.size)
             return
 
         painter.save()
         painter.translate(p.x, p.y)
         painter.rotate(p.angle)
         if p.kind == "leaf":
-            leaf = QPainterPath()
+            # 3D flutter squeeze + 5-lobed maple leaf silhouette
+            flutter = 0.45 + 0.55 * abs(math.cos(self._time * 2.8 + p.phase))
+            painter.scale(flutter, 1.0)
             s = p.size
+            leaf = QPainterPath()
             leaf.moveTo(0, -s)
-            leaf.quadTo(s * 0.85, -s * 0.2, 0, s)
-            leaf.quadTo(-s * 0.85, -s * 0.2, 0, -s)
+            leaf.lineTo(s * 0.25, -s * 0.45)
+            leaf.lineTo(s * 0.85, -s * 0.50)
+            leaf.lineTo(s * 0.48, -s * 0.05)
+            leaf.lineTo(s * 0.72, s * 0.42)
+            leaf.lineTo(s * 0.14, s * 0.35)
+            leaf.lineTo(0, s * 0.95)
+            leaf.lineTo(-s * 0.14, s * 0.35)
+            leaf.lineTo(-s * 0.72, s * 0.42)
+            leaf.lineTo(-s * 0.48, -s * 0.05)
+            leaf.lineTo(-s * 0.85, -s * 0.50)
+            leaf.lineTo(-s * 0.25, -s * 0.45)
+            leaf.closeSubpath()
             painter.drawPath(leaf)
-        else:  # spring petal
-            painter.drawEllipse(QPointF(0, 0), p.size * 0.75, p.size * 0.42)
+        else:  # 5-petal spring blossom
+            s = p.size
+            for k in range(5):
+                painter.save()
+                painter.rotate(k * 72.0)
+                painter.drawEllipse(QPointF(0, -s * 0.45), s * 0.34, s * 0.48)
+                painter.restore()
+            painter.setBrush(QColor(255, 224, 130, alpha))
+            painter.drawEllipse(QPointF(0, 0), s * 0.22, s * 0.22)
         painter.restore()
