@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from .config import AppConfig
+from .i18n import tr
 from .weather import WeatherSnapshot, detect_location_by_ip, search_cities
 
 
@@ -36,8 +37,8 @@ class SettingsDialog(QDialog):
     ):
         super().__init__(parent)
         self.cfg = cfg
+        self.snapshot = snapshot
         self.on_apply = on_apply
-        self.setWindowTitle("Seasons Desktop — Настройки")
         self.setMinimumWidth(470)
         icon_path = Path(__file__).resolve().parent.parent.parent / "assets" / "icon.png"
         if icon_path.exists():
@@ -64,8 +65,7 @@ class SettingsDialog(QDialog):
 
         layout = QVBoxLayout(self)
 
-        # Status banner
-        self.status_label = QLabel(self._format_status(snapshot))
+        self.status_label = QLabel()
         self.status_label.setWordWrap(True)
         self.status_label.setStyleSheet(
             "background: #1e2430; color: #e8eef8; padding: 10px; border-radius: 6px;"
@@ -73,17 +73,15 @@ class SettingsDialog(QDialog):
         layout.addWidget(self.status_label)
 
         form = QFormLayout()
-
-        # City search row (Russian & English supported)
         city_row = QHBoxLayout()
         self.city_edit = QLineEdit(cfg.city)
-        self.city_edit.setPlaceholderText("Введите город (например: Москва, Казань, Минск)")
-        self.search_btn = QPushButton("Найти")
-        self.auto_loc_btn = QPushButton("По IP")
+        self.search_btn = QPushButton()
+        self.auto_loc_btn = QPushButton()
         city_row.addWidget(self.city_edit)
         city_row.addWidget(self.search_btn)
         city_row.addWidget(self.auto_loc_btn)
-        form.addRow("Город:", city_row)
+        self.city_row_label = QLabel()
+        form.addRow(self.city_row_label, city_row)
 
         self.city_results = QListWidget()
         self.city_results.setMaximumHeight(95)
@@ -92,47 +90,56 @@ class SettingsDialog(QDialog):
         layout.addWidget(self.city_results)
 
         form2 = QFormLayout()
+        self.coords_row_label = QLabel()
         self.coords_label = QLabel(f"{cfg.latitude:.4f}, {cfg.longitude:.4f}")
-        form2.addRow("Координаты:", self.coords_label)
+        form2.addRow(self.coords_row_label, self.coords_label)
 
+        self.lang_row_label = QLabel()
+        self.lang_combo = QComboBox()
+        self.lang_combo.addItem("Русский", "ru")
+        self.lang_combo.addItem("English", "en")
+        l_idx = self.lang_combo.findData(cfg.language)
+        if l_idx >= 0:
+            self.lang_combo.setCurrentIndex(l_idx)
+        form2.addRow(self.lang_row_label, self.lang_combo)
+
+        self.sync_row_label = QLabel()
         self.sync_spin = QSpinBox()
         self.sync_spin.setRange(5, 60)
-        self.sync_spin.setSuffix(" мин")
         self.sync_spin.setValue(cfg.sync_interval_minutes)
-        form2.addRow("Обновление погоды:", self.sync_spin)
+        form2.addRow(self.sync_row_label, self.sync_spin)
 
+        self.season_row_label = QLabel()
         self.season_combo = QComboBox()
-        self.season_combo.addItem("Авто (по погоде и календарю)", "auto")
-        self.season_combo.addItem("Зима (снег + снегоуборщик)", "winter")
-        self.season_combo.addItem("Весна (снег тает + лепестки)", "spring")
-        self.season_combo.addItem("Лето (солнце + светлячки)", "summer")
-        self.season_combo.addItem("Осень (листопад)", "autumn")
+        for key in ("auto", "winter", "spring", "summer", "autumn"):
+            self.season_combo.addItem("", key)
         s_idx = self.season_combo.findData(cfg.season_mode)
         if s_idx >= 0:
             self.season_combo.setCurrentIndex(s_idx)
-        form2.addRow("Режим сезона:", self.season_combo)
+        form2.addRow(self.season_row_label, self.season_combo)
 
+        self.intensity_row_label = QLabel()
         self.intensity_spin = QDoubleSpinBox()
         self.intensity_spin.setRange(0.3, 2.0)
         self.intensity_spin.setSingleStep(0.1)
         self.intensity_spin.setValue(cfg.intensity_scale)
-        form2.addRow("Интенсивность эффектов:", self.intensity_spin)
+        form2.addRow(self.intensity_row_label, self.intensity_spin)
 
         layout.addLayout(form2)
 
-        self.chk_plow = QCheckBox("Жёлтая снегоуборочная машина на панели задач")
+        self.chk_plow = QCheckBox()
         self.chk_plow.setChecked(cfg.show_snowplow)
         layout.addWidget(self.chk_plow)
 
-        self.chk_autostart = QCheckBox("Запускать автоматически при входе в систему")
+        self.chk_autostart = QCheckBox()
         self.chk_autostart.setChecked(cfg.autostart)
         layout.addWidget(self.chk_autostart)
 
         btn_row = QHBoxLayout()
         btn_row.addStretch()
-        self.save_btn = QPushButton("Применить")
+        self.save_btn = QPushButton()
         self.save_btn.setStyleSheet("background: #2f6fed; border-color: #4b84f5; color: #ffffff;")
-        self.cancel_btn = QPushButton("Свернуть в трей")
+        self.cancel_btn = QPushButton()
         btn_row.addWidget(self.cancel_btn)
         btn_row.addWidget(self.save_btn)
         layout.addLayout(btn_row)
@@ -141,6 +148,7 @@ class SettingsDialog(QDialog):
         self._selected_lon = cfg.longitude
         self._city_dirty = False
 
+        self.lang_combo.currentIndexChanged.connect(self._retranslate)
         self.city_edit.textEdited.connect(self._mark_city_dirty)
         self.search_btn.clicked.connect(self._on_search)
         self.auto_loc_btn.clicked.connect(self._on_auto_ip)
@@ -148,39 +156,71 @@ class SettingsDialog(QDialog):
         self.save_btn.clicked.connect(self._on_save)
         self.cancel_btn.clicked.connect(self.hide)
 
-    @staticmethod
-    def _format_status(snap: Optional[WeatherSnapshot]) -> str:
+        self._retranslate()
+
+    def _lang(self) -> str:
+        return self.lang_combo.currentData() or "ru"
+
+    def _retranslate(self) -> None:
+        lang = self._lang()
+        self.setWindowTitle(tr(lang, "window_title"))
+        self.city_row_label.setText(tr(lang, "city_label"))
+        self.city_edit.setPlaceholderText(tr(lang, "city_placeholder"))
+        self.search_btn.setText(tr(lang, "btn_find"))
+        self.auto_loc_btn.setText(tr(lang, "btn_ip"))
+        self.coords_row_label.setText(tr(lang, "coords_label"))
+        self.lang_row_label.setText(tr(lang, "lang_label"))
+        self.sync_row_label.setText(tr(lang, "sync_label"))
+        self.sync_spin.setSuffix(tr(lang, "sync_suffix"))
+        self.season_row_label.setText(tr(lang, "season_label"))
+        self.intensity_row_label.setText(tr(lang, "intensity_label"))
+        self.chk_plow.setText(tr(lang, "chk_plow"))
+        self.chk_autostart.setText(tr(lang, "chk_autostart"))
+        self.save_btn.setText(tr(lang, "btn_apply"))
+        self.cancel_btn.setText(tr(lang, "btn_tray"))
+
+        keys = ("season_auto", "season_winter", "season_spring", "season_summer", "season_autumn")
+        for i, key in enumerate(keys):
+            self.season_combo.setItemText(i, tr(lang, key))
+
+        self.update_status(self.snapshot)
+
+    def _format_status(self, snap: Optional[WeatherSnapshot]) -> str:
+        lang = self._lang()
         if not snap:
-            return "Погода ещё загружается..."
-        seasons_ru = {
-            "winter": "Зима",
-            "spring": "Весна",
-            "summer": "Лето",
-            "autumn": "Осень",
-        }
-        return (
-            f"Сезон: {seasons_ru.get(snap.season, snap.season)} | "
-            f"Темп: {snap.temperature_c:+.1f}°C | "
-            f"Ветер: {snap.wind_speed_kmh:.0f} км/ч\n"
-            f"Восход: {snap.sunrise.strftime('%H:%M')} | "
-            f"Закат: {snap.sunset.strftime('%H:%M')} | "
-            f"Источник: {snap.source}"
+            return tr(lang, "loading")
+        s_name = tr(lang, f"name_{snap.season}")
+        return tr(
+            lang,
+            "status_fmt",
+            season=s_name,
+            temp=snap.temperature_c,
+            wind=snap.wind_speed_kmh,
+            source=snap.source,
         )
 
+    def _mark_city_dirty(self) -> None:
+        self._city_dirty = True
+
+    def update_status(self, snap: Optional[WeatherSnapshot]) -> None:
+        self.snapshot = snap
+        self.status_label.setText(self._format_status(snap))
+
     def _on_search(self) -> None:
+        lang = self._lang()
         query = self.city_edit.text().strip()
         if not query:
             return
         try:
-            results = search_cities(query)
+            results = search_cities(query, language=lang)
         except Exception as exc:
-            QMessageBox.warning(self, "Ошибка поиска", f"Не удалось найти город: {exc}")
+            QMessageBox.warning(self, tr(lang, "err_search_title"), tr(lang, "err_search_msg", err=exc))
             return
 
         self.city_results.clear()
         if not results:
             self.city_results.hide()
-            QMessageBox.information(self, "Поиск города", "Ничего не найдено.")
+            QMessageBox.information(self, tr(lang, "info_search_title"), tr(lang, "info_search_empty"))
             return
 
         for r in results:
@@ -193,12 +233,6 @@ class SettingsDialog(QDialog):
             self.city_results.addItem(item)
         self.city_results.show()
 
-    def _mark_city_dirty(self) -> None:
-        self._city_dirty = True
-
-    def update_status(self, snap: Optional[WeatherSnapshot]) -> None:
-        self.status_label.setText(self._format_status(snap))
-
     def _on_city_picked(self, item: QListWidgetItem) -> None:
         name, lat, lon = item.data(Qt.ItemDataRole.UserRole)
         self.city_edit.setText(name)
@@ -209,9 +243,10 @@ class SettingsDialog(QDialog):
         self.city_results.hide()
 
     def _on_auto_ip(self) -> None:
+        lang = self._lang()
         loc = detect_location_by_ip()
         if not loc:
-            QMessageBox.warning(self, "Геолокация", "Не удалось определить регион по IP.")
+            QMessageBox.warning(self, tr(lang, "err_geo_title"), tr(lang, "err_geo_msg"))
             return
         self.city_edit.setText(loc["city"])
         self._selected_lat = loc["latitude"]
@@ -220,10 +255,11 @@ class SettingsDialog(QDialog):
         self.coords_label.setText(f"{self._selected_lat:.4f}, {self._selected_lon:.4f}")
 
     def _on_save(self) -> None:
+        lang = self._lang()
         city_text = self.city_edit.text().strip()
         if city_text and self._city_dirty:
             try:
-                results = search_cities(city_text)
+                results = search_cities(city_text, language=lang)
                 if results:
                     top = results[0]
                     city_text = top.get("name", city_text)
@@ -238,11 +274,12 @@ class SettingsDialog(QDialog):
         self.cfg.city = city_text or self.cfg.city
         self.cfg.latitude = self._selected_lat
         self.cfg.longitude = self._selected_lon
+        self.cfg.language = lang
         self.cfg.weather_provider = "open-meteo"
         self.cfg.sync_interval_minutes = self.sync_spin.value()
         self.cfg.season_mode = self.season_combo.currentData()
         self.cfg.intensity_scale = self.intensity_spin.value()
-        self.cfg.show_plow = self.chk_plow.isChecked()
+        self.cfg.show_snowplow = self.chk_plow.isChecked()
         self.cfg.enable_icon_snow = False
         self.cfg.autostart = self.chk_autostart.isChecked()
         self.cfg.configured = True

@@ -13,18 +13,26 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir=..\..\dist
 OutputBaseFilename=SeasonsDesktop-Setup-Win10-11
+SetupIconFile=..\..\assets\icon.ico
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
+ShowLanguageDialog=yes
 
 [Languages]
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[CustomMessages]
+russian.AutostartTask=Запускать вместе с Windows
+russian.AdditionalGroup=Дополнительно:
+english.AutostartTask=Launch automatically with Windows
+english.AdditionalGroup=Additional options:
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "autostart"; Description: "Запускать вместе с Windows"; GroupDescription: "Дополнительно:"
+Name: "autostart"; Description: "{cm:AutostartTask}"; GroupDescription: "{cm:AdditionalGroup}"
 
 [Files]
 Source: "..\..\dist\SeasonsDesktop\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

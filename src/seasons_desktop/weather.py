@@ -68,11 +68,11 @@ def compute_sun_position(now: datetime, sunrise: datetime, sunset: datetime) -> 
     return progress, 0.0, False
 
 
-def search_cities(query: str) -> list[dict]:
+def search_cities(query: str, language: str = "ru") -> list[dict]:
     url = "https://geocoding-api.open-meteo.com/v1/search"
     resp = requests.get(
         url,
-        params={"name": query, "count": 6, "language": "ru", "format": "json"},
+        params={"name": query, "count": 6, "language": language, "format": "json"},
         timeout=8,
     )
     resp.raise_for_status()

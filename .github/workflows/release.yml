@@ -1,4 +1,4 @@
-name: Build Windows & Linux Installers
+name: Build Windows, Linux & macOS Installers
 
 on:
   push:
@@ -54,11 +54,13 @@ jobs:
         run: |
           pyinstaller --noconfirm --windowed --name SeasonsDesktop --add-data "assets:assets" --paths src src/seasons_desktop/main.py
 
-      - name: Build .deb package & tar.gz
+      - name: Build .deb package & bilingual tar.gz installer
         run: |
-          chmod +x build/linux/build_deb.sh
+          chmod +x build/linux/build_deb.sh build/linux/install_linux.sh
           ./build/linux/build_deb.sh
-          tar -czf dist/SeasonsDesktop-Linux-x86_64.tar.gz -C dist SeasonsDesktop
+          cp build/linux/install_linux.sh dist/
+          cp assets/icon.png dist/
+          tar -czf dist/SeasonsDesktop-Linux-x86_64.tar.gz -C dist SeasonsDesktop install_linux.sh icon.png
 
       - name: Upload Linux Installers
         uses: actions/upload-artifact@v4
@@ -68,8 +70,36 @@ jobs:
             dist/*.deb
             dist/*.tar.gz
 
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build macOS .app & .dmg installer
+        run: |
+          pyinstaller --noconfirm --windowed --name "Seasons Desktop" --icon assets/icon.png --add-data "assets:assets" --paths src src/seasons_desktop/main.py
+          mkdir -p dist/dmg
+          cp -R "dist/Seasons Desktop.app" dist/dmg/
+          ln -s /Applications dist/dmg/Applications
+          hdiutil create -volname "Seasons Desktop" -srcfolder dist/dmg -ov -format UDZO dist/SeasonsDesktop-macOS.dmg
+
+      - name: Upload macOS Installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-installer
+          path: dist/SeasonsDesktop-macOS.dmg
+
   release:
-    needs: [build-windows, build-linux]
+    needs: [build-windows, build-linux, build-macos]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -85,3 +115,4 @@ jobs:
           files: |
             artifacts/windows-installer/*
             artifacts/linux-installers/*
+            artifacts/macos-installer/*

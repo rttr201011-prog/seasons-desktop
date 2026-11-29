@@ -11,8 +11,10 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from .config import AppConfig, load_config, save_config
+from .i18n import tr
 from .overlay import OverlayWindow
 from .platform_linux import set_linux_autostart
+from .platform_mac import set_macos_autostart
 from .platform_win import set_windows_autostart
 from .ui_settings import SettingsDialog
 from .weather import WeatherSnapshot, fallback_snapshot, fetch_weather
@@ -73,44 +75,38 @@ class SeasonsApp:
         self.tray.setToolTip("Seasons Desktop")
 
         menu = QMenu()
-        self.status_action = QAction("Загрузка погоды...", menu)
+        self.status_action = QAction(tr(self.cfg.language, "tray_loading"), menu)
         self.status_action.setEnabled(False)
         menu.addAction(self.status_action)
         menu.addSeparator()
 
-        season_menu = menu.addMenu("Сезон")
-        self.season_group = QActionGroup(season_menu)
+        self.season_menu = menu.addMenu(tr(self.cfg.language, "tray_season"))
+        self.season_group = QActionGroup(self.season_menu)
         self._season_actions: dict[str, QAction] = {}
-        for key, label in [
-            ("auto", "Авто (по погоде)"),
-            ("winter", "Зима ❄️"),
-            ("spring", "Весна 🌸"),
-            ("summer", "Лето ☀️"),
-            ("autumn", "Осень 🍂"),
-        ]:
-            act = QAction(label, season_menu, checkable=True)
+        for key in ("auto", "winter", "spring", "summer", "autumn"):
+            act = QAction(tr(self.cfg.language, f"tray_{key}"), self.season_menu, checkable=True)
             act.setChecked(self.cfg.season_mode == key)
             act.triggered.connect(lambda _checked, k=key: self._set_season_mode(k))
             self.season_group.addAction(act)
-            season_menu.addAction(act)
+            self.season_menu.addAction(act)
             self._season_actions[key] = act
 
-        plow_action = QAction("Вызвать снегоуборщик 🚜", menu)
-        plow_action.triggered.connect(self.overlay.trigger_snowplow)
-        menu.addAction(plow_action)
+        self.plow_action = QAction(tr(self.cfg.language, "tray_plow"), menu)
+        self.plow_action.triggered.connect(self.overlay.trigger_snowplow)
+        menu.addAction(self.plow_action)
 
-        refresh_action = QAction("Обновить погоду сейчас", menu)
-        refresh_action.triggered.connect(self.refresh_weather_async)
-        menu.addAction(refresh_action)
+        self.refresh_action = QAction(tr(self.cfg.language, "tray_refresh"), menu)
+        self.refresh_action.triggered.connect(self.refresh_weather_async)
+        menu.addAction(self.refresh_action)
 
-        settings_action = QAction("Настройки...", menu)
-        settings_action.triggered.connect(self._open_settings)
-        menu.addAction(settings_action)
+        self.settings_action = QAction(tr(self.cfg.language, "tray_settings"), menu)
+        self.settings_action.triggered.connect(self._open_settings)
+        menu.addAction(self.settings_action)
 
         menu.addSeparator()
-        quit_action = QAction("Выход", menu)
-        quit_action.triggered.connect(self.qt_app.quit)
-        menu.addAction(quit_action)
+        self.quit_action = QAction(tr(self.cfg.language, "tray_quit"), menu)
+        self.quit_action.triggered.connect(self.qt_app.quit)
+        menu.addAction(self.quit_action)
 
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(self._on_tray_activated)
@@ -141,13 +137,26 @@ class SeasonsApp:
         self.settings_window.raise_()
         self.settings_window.activateWindow()
 
+    def _retranslate_tray(self) -> None:
+        lang = self.cfg.language
+        self.season_menu.setTitle(tr(lang, "tray_season"))
+        for key, act in self._season_actions.items():
+            act.setText(tr(lang, f"tray_{key}"))
+        self.plow_action.setText(tr(lang, "tray_plow"))
+        self.refresh_action.setText(tr(lang, "tray_refresh"))
+        self.settings_action.setText(tr(lang, "tray_settings"))
+        self.quit_action.setText(tr(lang, "tray_quit"))
+
     def _apply_config(self, new_cfg: AppConfig) -> None:
         self.cfg = new_cfg
         save_config(self.cfg)
         if self.cfg.season_mode in self._season_actions:
             self._season_actions[self.cfg.season_mode].setChecked(True)
+        self._retranslate_tray()
         if sys.platform == "win32":
             set_windows_autostart(self.cfg.autostart)
+        elif sys.platform == "darwin":
+            set_macos_autostart(self.cfg.autostart)
         else:
             set_linux_autostart(self.cfg.autostart)
         self._restart_sync_timer()
@@ -166,13 +175,7 @@ class SeasonsApp:
         self.overlay.set_snapshot(snap)
         if self.settings_window is not None:
             self.settings_window.update_status(snap)
-        seasons_ru = {
-            "winter": "Зима",
-            "spring": "Весна",
-            "summer": "Лето",
-            "autumn": "Осень",
-        }
-        s_name = seasons_ru.get(snap.season, snap.season)
+        s_name = tr(self.cfg.language, f"name_{snap.season}")
         self.status_action.setText(f"{self.cfg.city}: {s_name}, {snap.temperature_c:+.1f}°C")
         self.tray.setToolTip(
             f"Seasons Desktop — {self.cfg.city}\n{s_name}, {snap.temperature_c:+.1f}°C ({snap.source})"
