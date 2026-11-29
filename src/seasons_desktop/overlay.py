@@ -18,7 +18,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication, QWidget
 
 from .config import AppConfig
-from .platform_win import attach_to_desktop_wallpaper_layer, make_click_through
+from .platform_win import make_click_through, send_to_bottom
 from .weather import WeatherSnapshot
 
 
@@ -37,114 +37,8 @@ class Particle:
     color: QColor
 
 
-class SkyWindow(QWidget):
-    """Draws the real-time sun (and night moon/stars) behind desktop icons when supported."""
-
-    def __init__(self, cfg: AppConfig):
-        super().__init__()
-        self.cfg = cfg
-        self.snapshot: Optional[WeatherSnapshot] = None
-        self._attached_behind_icons = False
-
-        flags = (
-            Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.Tool
-            | Qt.WindowType.WindowTransparentForInput
-        )
-        if sys.platform != "win32":
-            flags |= Qt.WindowType.WindowStaysOnBottomHint
-        self.setWindowFlags(flags)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
-
-        self._stars = [
-            (random.random(), random.uniform(0.03, 0.45), random.uniform(1.0, 2.4))
-            for _ in range(45)
-        ]
-
-    def sync_geometry(self) -> None:
-        screen = QApplication.primaryScreen()
-        if not screen:
-            return
-        geo = screen.geometry()
-        self.setGeometry(geo)
-
-    def showEvent(self, event) -> None:
-        super().showEvent(event)
-        hwnd = int(self.winId())
-        make_click_through(hwnd)
-        if sys.platform == "win32" and self.cfg.sun_behind_icons and not self._attached_behind_icons:
-            self._attached_behind_icons = attach_to_desktop_wallpaper_layer(hwnd)
-
-    def set_snapshot(self, snapshot: WeatherSnapshot) -> None:
-        self.snapshot = snapshot
-        self.update()
-
-    def paintEvent(self, _event) -> None:
-        if not self.cfg.show_sun or not self.snapshot:
-            return
-
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        w = self.width()
-        h = self.height()
-        snap = self.snapshot
-
-        if snap.is_day:
-            # Sun travels left -> right along an arc across the upper half of the desktop
-            p = max(0.0, min(1.0, snap.sun_progress))
-            sun_x = w * (0.08 + 0.84 * p)
-            arc_top = h * 0.10
-            arc_bottom = h * 0.48
-            sun_y = arc_bottom - (arc_bottom - arc_top) * snap.sun_elevation
-
-            # Cloud cover softens sun opacity
-            cloud_factor = 1.0 - (snap.cloud_cover / 100.0) * 0.55
-            alpha_scale = 0.85 * cloud_factor if self._attached_behind_icons else 0.45 * cloud_factor
-
-            # Outer atmospheric glow
-            glow_r = min(w, h) * 0.18
-            glow = QRadialGradient(QPointF(sun_x, sun_y), glow_r)
-            glow.setColorAt(0.0, QColor(255, 226, 130, int(170 * alpha_scale)))
-            glow.setColorAt(0.45, QColor(255, 196, 85, int(75 * alpha_scale)))
-            glow.setColorAt(1.0, QColor(255, 180, 60, 0))
-            painter.setBrush(glow)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawEllipse(QPointF(sun_x, sun_y), glow_r, glow_r)
-
-            # Sun disc
-            disc_r = min(w, h) * 0.038
-            disc = QRadialGradient(QPointF(sun_x, sun_y), disc_r)
-            disc.setColorAt(0.0, QColor(255, 252, 225, int(240 * alpha_scale)))
-            disc.setColorAt(0.75, QColor(255, 215, 105, int(220 * alpha_scale)))
-            disc.setColorAt(1.0, QColor(255, 185, 65, int(120 * alpha_scale)))
-            painter.setBrush(disc)
-            painter.drawEllipse(QPointF(sun_x, sun_y), disc_r, disc_r)
-        else:
-            # Subtle night moon & stars
-            alpha_scale = 0.65 if self._attached_behind_icons else 0.35
-            painter.setPen(Qt.PenStyle.NoPen)
-            for sx, sy, sr in self._stars:
-                painter.setBrush(QColor(235, 242, 255, int(140 * alpha_scale)))
-                painter.drawEllipse(QPointF(sx * w, sy * h), sr, sr)
-
-            moon_x = w * 0.82
-            moon_y = h * 0.16
-            moon_r = min(w, h) * 0.028
-            glow = QRadialGradient(QPointF(moon_x, moon_y), moon_r * 3.2)
-            glow.setColorAt(0.0, QColor(200, 220, 255, int(90 * alpha_scale)))
-            glow.setColorAt(1.0, QColor(200, 220, 255, 0))
-            painter.setBrush(glow)
-            painter.drawEllipse(QPointF(moon_x, moon_y), moon_r * 3.2, moon_r * 3.2)
-
-            painter.setBrush(QColor(235, 242, 255, int(210 * alpha_scale)))
-            painter.drawEllipse(QPointF(moon_x, moon_y), moon_r, moon_r)
-
-
 class OverlayWindow(QWidget):
-    """Main transparent click-through overlay for snow, snowplow, leaves, petals, and fireflies."""
+    """Desktop-level transparent click-through overlay (stays behind normal apps)."""
 
     BIN_WIDTH = 8
     MAX_TASKBAR_SNOW = 22.0
@@ -156,7 +50,7 @@ class OverlayWindow(QWidget):
 
         flags = (
             Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.WindowStaysOnBottomHint
             | Qt.WindowType.Tool
             | Qt.WindowType.WindowTransparentForInput
         )
@@ -188,7 +82,9 @@ class OverlayWindow(QWidget):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
-        make_click_through(int(self.winId()))
+        hwnd = int(self.winId())
+        make_click_through(hwnd)
+        send_to_bottom(hwnd)
 
     def sync_geometry(self) -> None:
         screen = QApplication.primaryScreen()

@@ -10,7 +10,7 @@ from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QPainter, QPixma
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from .config import AppConfig, load_config, save_config
-from .overlay import OverlayWindow, SkyWindow
+from .overlay import OverlayWindow
 from .platform_linux import set_linux_autostart
 from .platform_win import set_windows_autostart
 from .ui_settings import SettingsDialog
@@ -49,17 +49,12 @@ class SeasonsApp:
         self.cfg: AppConfig = load_config()
         self.snapshot: WeatherSnapshot = fallback_snapshot(self.cfg)
 
-        self.sky = SkyWindow(self.cfg)
         self.overlay = OverlayWindow(self.cfg)
-        self.sky.sync_geometry()
         self.overlay.sync_geometry()
-
-        self.sky.set_snapshot(self.snapshot)
         self.overlay.set_snapshot(self.snapshot)
-
-        self.sky.show()
         self.overlay.show()
 
+        self.settings_window: Optional[SettingsDialog] = None
         self.bridge = WeatherBridge()
         self.bridge.updated.connect(self._on_weather_updated)
 
@@ -69,14 +64,8 @@ class SeasonsApp:
         self.sync_timer.timeout.connect(self.refresh_weather_async)
         self._restart_sync_timer()
 
-        # Also update sun position every 60 seconds locally between weather API calls
-        self.sun_timer = QTimer()
-        self.sun_timer.timeout.connect(self._tick_sun_only)
-        self.sun_timer.start(60_000)
-
         self.refresh_weather_async()
-        if not self.cfg.configured:
-            QTimer.singleShot(300, self._open_settings)
+        QTimer.singleShot(200, self._open_settings)
 
     def _setup_tray(self) -> None:
         self.tray = QSystemTrayIcon(_create_tray_icon(), self.qt_app)
@@ -133,12 +122,15 @@ class SeasonsApp:
         self.cfg.season_mode = mode
         save_config(self.cfg)
         self.refresh_weather_async()
-        if not self.cfg.configured:
-            QTimer.singleShot(300, self._open_settings)
 
     def _open_settings(self) -> None:
-        dlg = SettingsDialog(self.cfg, self.snapshot, self._apply_config)
-        dlg.exec()
+        if self.settings_window is None:
+            self.settings_window = SettingsDialog(self.cfg, self.snapshot, self._apply_config)
+        else:
+            self.settings_window.update_status(self.snapshot)
+        self.settings_window.show()
+        self.settings_window.raise_()
+        self.settings_window.activateWindow()
 
     def _apply_config(self, new_cfg: AppConfig) -> None:
         self.cfg = new_cfg
@@ -150,22 +142,8 @@ class SeasonsApp:
         else:
             set_linux_autostart(self.cfg.autostart)
         self._restart_sync_timer()
-        self.sky.update()
         self.overlay.update()
         self.refresh_weather_async()
-        if not self.cfg.configured:
-            QTimer.singleShot(300, self._open_settings)
-
-    def _tick_sun_only(self) -> None:
-        from datetime import datetime
-        from .weather import compute_sun_position
-
-        now = datetime.now().astimezone()
-        prog, elev, is_day = compute_sun_position(now, self.snapshot.sunrise, self.snapshot.sunset)
-        self.snapshot.sun_progress = prog
-        self.snapshot.sun_elevation = elev
-        self.snapshot.is_day = is_day
-        self.sky.set_snapshot(self.snapshot)
 
     def refresh_weather_async(self) -> None:
         def _worker():
@@ -176,8 +154,9 @@ class SeasonsApp:
 
     def _on_weather_updated(self, snap: WeatherSnapshot) -> None:
         self.snapshot = snap
-        self.sky.set_snapshot(snap)
         self.overlay.set_snapshot(snap)
+        if self.settings_window is not None:
+            self.settings_window.update_status(snap)
         seasons_ru = {
             "winter": "Зима",
             "spring": "Весна",

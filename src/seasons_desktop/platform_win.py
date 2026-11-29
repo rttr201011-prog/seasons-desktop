@@ -13,6 +13,10 @@ if sys.platform == "win32":
     WS_EX_TRANSPARENT = 0x00000020
     WS_EX_TOOLWINDOW = 0x00000080
     WS_EX_NOACTIVATE = 0x08000000
+    HWND_BOTTOM = 1
+    SWP_NOSIZE = 0x0001
+    SWP_NOMOVE = 0x0002
+    SWP_NOACTIVATE = 0x0010
 
 
 def make_click_through(hwnd: int) -> None:
@@ -22,6 +26,16 @@ def make_click_through(hwnd: int) -> None:
         style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
         style |= WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
         user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style)
+    except Exception:
+        pass
+
+
+def send_to_bottom(hwnd: int) -> None:
+    """Keep the overlay behind all normal application windows (on the desktop level)."""
+    if sys.platform != "win32" or not hwnd:
+        return
+    try:
+        user32.SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
     except Exception:
         pass
 

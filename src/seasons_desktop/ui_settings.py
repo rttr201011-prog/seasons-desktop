@@ -74,15 +74,16 @@ class SettingsDialog(QDialog):
 
         form = QFormLayout()
 
-        # City search row
+        # City search row (Russian & English supported)
         city_row = QHBoxLayout()
         self.city_edit = QLineEdit(cfg.city)
+        self.city_edit.setPlaceholderText("Введите город (например: Москва, Казань, Минск)")
         self.search_btn = QPushButton("Найти")
         self.auto_loc_btn = QPushButton("По IP")
         city_row.addWidget(self.city_edit)
         city_row.addWidget(self.search_btn)
         city_row.addWidget(self.auto_loc_btn)
-        form.addRow("Город / регион:", city_row)
+        form.addRow("Город:", city_row)
 
         self.city_results = QListWidget()
         self.city_results.setMaximumHeight(95)
@@ -138,14 +139,6 @@ class SettingsDialog(QDialog):
 
         layout.addLayout(form2)
 
-        self.chk_sun = QCheckBox("Показывать солнце / луну по световому дню")
-        self.chk_sun.setChecked(cfg.show_sun)
-        layout.addWidget(self.chk_sun)
-
-        self.chk_sun_behind = QCheckBox("Рисовать солнце за иконками рабочего стола (Windows)")
-        self.chk_sun_behind.setChecked(cfg.sun_behind_icons)
-        layout.addWidget(self.chk_sun_behind)
-
         self.chk_plow = QCheckBox("Жёлтая снегоуборочная машина на панели задач")
         self.chk_plow.setChecked(cfg.show_snowplow)
         layout.addWidget(self.chk_plow)
@@ -160,20 +153,23 @@ class SettingsDialog(QDialog):
 
         btn_row = QHBoxLayout()
         btn_row.addStretch()
-        self.save_btn = QPushButton("Сохранить и применить")
-        self.cancel_btn = QPushButton("Отмена")
+        self.save_btn = QPushButton("Применить")
+        self.save_btn.setStyleSheet("background: #2f6fed; border-color: #4b84f5; color: #ffffff;")
+        self.cancel_btn = QPushButton("Свернуть в трей")
         btn_row.addWidget(self.cancel_btn)
         btn_row.addWidget(self.save_btn)
         layout.addLayout(btn_row)
 
         self._selected_lat = cfg.latitude
         self._selected_lon = cfg.longitude
+        self._city_dirty = False
 
+        self.city_edit.textEdited.connect(self._mark_city_dirty)
         self.search_btn.clicked.connect(self._on_search)
         self.auto_loc_btn.clicked.connect(self._on_auto_ip)
         self.city_results.itemClicked.connect(self._on_city_picked)
         self.save_btn.clicked.connect(self._on_save)
-        self.cancel_btn.clicked.connect(self.reject)
+        self.cancel_btn.clicked.connect(self.hide)
 
     @staticmethod
     def _format_status(snap: Optional[WeatherSnapshot]) -> str:
@@ -220,11 +216,18 @@ class SettingsDialog(QDialog):
             self.city_results.addItem(item)
         self.city_results.show()
 
+    def _mark_city_dirty(self) -> None:
+        self._city_dirty = True
+
+    def update_status(self, snap: Optional[WeatherSnapshot]) -> None:
+        self.status_label.setText(self._format_status(snap))
+
     def _on_city_picked(self, item: QListWidgetItem) -> None:
         name, lat, lon = item.data(Qt.ItemDataRole.UserRole)
         self.city_edit.setText(name)
         self._selected_lat = float(lat)
         self._selected_lon = float(lon)
+        self._city_dirty = False
         self.coords_label.setText(f"{self._selected_lat:.4f}, {self._selected_lon:.4f}")
         self.city_results.hide()
 
@@ -236,6 +239,7 @@ class SettingsDialog(QDialog):
         self.city_edit.setText(loc["city"])
         self._selected_lat = loc["latitude"]
         self._selected_lon = loc["longitude"]
+        self._city_dirty = False
         self.coords_label.setText(f"{self._selected_lat:.4f}, {self._selected_lon:.4f}")
 
     def _toggle_api_key_row(self) -> None:
@@ -244,7 +248,22 @@ class SettingsDialog(QDialog):
         self.api_key_edit.setVisible(needs_key)
 
     def _on_save(self) -> None:
-        self.cfg.city = self.city_edit.text().strip() or self.cfg.city
+        city_text = self.city_edit.text().strip()
+        if city_text and self._city_dirty:
+            try:
+                results = search_cities(city_text)
+                if results:
+                    top = results[0]
+                    city_text = top.get("name", city_text)
+                    self._selected_lat = float(top["latitude"])
+                    self._selected_lon = float(top["longitude"])
+                    self.city_edit.setText(city_text)
+                    self.coords_label.setText(f"{self._selected_lat:.4f}, {self._selected_lon:.4f}")
+                    self._city_dirty = False
+            except Exception:
+                pass
+
+        self.cfg.city = city_text or self.cfg.city
         self.cfg.latitude = self._selected_lat
         self.cfg.longitude = self._selected_lon
         self.cfg.weather_provider = self.provider_combo.currentData()
@@ -252,11 +271,8 @@ class SettingsDialog(QDialog):
         self.cfg.sync_interval_minutes = self.sync_spin.value()
         self.cfg.season_mode = self.season_combo.currentData()
         self.cfg.intensity_scale = self.intensity_spin.value()
-        self.cfg.show_sun = self.chk_sun.isChecked()
-        self.cfg.sun_behind_icons = self.chk_sun_behind.isChecked()
-        self.cfg.show_snowplow = self.chk_plow.isChecked()
+        self.cfg.show_plow = self.chk_plow.isChecked()
         self.cfg.enable_icon_snow = self.chk_icon_snow.isChecked()
         self.cfg.autostart = self.chk_autostart.isChecked()
         self.cfg.configured = True
         self.on_apply(self.cfg)
-        self.accept()
