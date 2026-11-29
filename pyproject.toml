@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "seasons-desktop"
+version = "0.1.0"
+description = "Cross-platform (Windows & Linux) living desktop overlay with weather-synced seasons, snow accumulation, yellow snowplow, falling leaves, and real-time sun."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "PySide6>=6.7.0",
+    "requests>=2.31.0",
+]
+
+[project.gui-scripts]
+seasons-desktop = "seasons_desktop.main:main"

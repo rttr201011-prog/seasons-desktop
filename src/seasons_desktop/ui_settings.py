@@ -1,0 +1,220 @@
+from __future__ import annotations
+
+from typing import Callable, Optional
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDoubleSpinBox,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMessageBox,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+)
+
+from .config import AppConfig
+from .weather import WeatherSnapshot, detect_location_by_ip, search_cities
+
+
+class SettingsDialog(QDialog):
+    def __init__(
+        self,
+        cfg: AppConfig,
+        snapshot: Optional[WeatherSnapshot],
+        on_apply: Callable[[AppConfig], None],
+        parent=None,
+    ):
+        super().__init__(parent)
+        self.cfg = cfg
+        self.on_apply = on_apply
+        self.setWindowTitle("Seasons Desktop — Настройки")
+        self.setMinimumWidth(440)
+
+        layout = QVBoxLayout(self)
+
+        # Status banner
+        self.status_label = QLabel(self._format_status(snapshot))
+        self.status_label.setWordWrap(True)
+        self.status_label.setStyleSheet(
+            "background: #1e2430; color: #e8eef8; padding: 10px; border-radius: 6px;"
+        )
+        layout.addWidget(self.status_label)
+
+        form = QFormLayout()
+
+        # City search row
+        city_row = QHBoxLayout()
+        self.city_edit = QLineEdit(cfg.city)
+        self.search_btn = QPushButton("Найти")
+        self.auto_loc_btn = QPushButton("По IP")
+        city_row.addWidget(self.city_edit)
+        city_row.addWidget(self.search_btn)
+        city_row.addWidget(self.auto_loc_btn)
+        form.addRow("Город / регион:", city_row)
+
+        self.city_results = QListWidget()
+        self.city_results.setMaximumHeight(95)
+        self.city_results.hide()
+        layout.addLayout(form)
+        layout.addWidget(self.city_results)
+
+        form2 = QFormLayout()
+        self.coords_label = QLabel(f"{cfg.latitude:.4f}, {cfg.longitude:.4f}")
+        form2.addRow("Координаты:", self.coords_label)
+
+        self.provider_combo = QComboBox()
+        self.provider_combo.addItem("Open-Meteo (бесплатно, без ключа)", "open-meteo")
+        self.provider_combo.addItem("wttr.in (резервный)", "wttr")
+        idx = self.provider_combo.findData(cfg.weather_provider)
+        if idx >= 0:
+            self.provider_combo.setCurrentIndex(idx)
+        form2.addRow("Сервис погоды:", self.provider_combo)
+
+        self.sync_spin = QSpinBox()
+        self.sync_spin.setRange(5, 60)
+        self.sync_spin.setSuffix(" мин")
+        self.sync_spin.setValue(cfg.sync_interval_minutes)
+        form2.addRow("Обновление погоды и солнца:", self.sync_spin)
+
+        self.season_combo = QComboBox()
+        self.season_combo.addItem("Авто (по погоде и календарю)", "auto")
+        self.season_combo.addItem("Зима (снег + снегоуборщик)", "winter")
+        self.season_combo.addItem("Весна (снег тает + лепестки)", "spring")
+        self.season_combo.addItem("Лето (солнце + светлячки)", "summer")
+        self.season_combo.addItem("Осень (листопад)", "autumn")
+        s_idx = self.season_combo.findData(cfg.season_mode)
+        if s_idx >= 0:
+            self.season_combo.setCurrentIndex(s_idx)
+        form2.addRow("Режим сезона:", self.season_combo)
+
+        self.intensity_spin = QDoubleSpinBox()
+        self.intensity_spin.setRange(0.3, 2.0)
+        self.intensity_spin.setSingleStep(0.1)
+        self.intensity_spin.setValue(cfg.intensity_scale)
+        form2.addRow("Интенсивность эффектов:", self.intensity_spin)
+
+        layout.addLayout(form2)
+
+        self.chk_sun = QCheckBox("Показывать солнце / луну по световому дню")
+        self.chk_sun.setChecked(cfg.show_sun)
+        layout.addWidget(self.chk_sun)
+
+        self.chk_sun_behind = QCheckBox("Рисовать солнце за иконками рабочего стола (Windows)")
+        self.chk_sun_behind.setChecked(cfg.sun_behind_icons)
+        layout.addWidget(self.chk_sun_behind)
+
+        self.chk_plow = QCheckBox("Жёлтая снегоуборочная машина на панели задач")
+        self.chk_plow.setChecked(cfg.show_snowplow)
+        layout.addWidget(self.chk_plow)
+
+        self.chk_icon_snow = QCheckBox("Снег слегка заметает левые иконки")
+        self.chk_icon_snow.setChecked(cfg.enable_icon_snow)
+        layout.addWidget(self.chk_icon_snow)
+
+        self.chk_autostart = QCheckBox("Запускать автоматически при входе в систему")
+        self.chk_autostart.setChecked(cfg.autostart)
+        layout.addWidget(self.chk_autostart)
+
+        btn_row = QHBoxLayout()
+        btn_row.addStretch()
+        self.save_btn = QPushButton("Сохранить и применить")
+        self.cancel_btn = QPushButton("Отмена")
+        btn_row.addWidget(self.cancel_btn)
+        btn_row.addWidget(self.save_btn)
+        layout.addLayout(btn_row)
+
+        self._selected_lat = cfg.latitude
+        self._selected_lon = cfg.longitude
+
+        self.search_btn.clicked.connect(self._on_search)
+        self.auto_loc_btn.clicked.connect(self._on_auto_ip)
+        self.city_results.itemClicked.connect(self._on_city_picked)
+        self.save_btn.clicked.connect(self._on_save)
+        self.cancel_btn.clicked.connect(self.reject)
+
+    @staticmethod
+    def _format_status(snap: Optional[WeatherSnapshot]) -> str:
+        if not snap:
+            return "Погода ещё загружается..."
+        seasons_ru = {
+            "winter": "Зима",
+            "spring": "Весна",
+            "summer": "Лето",
+            "autumn": "Осень",
+        }
+        return (
+            f"Сезон: {seasons_ru.get(snap.season, snap.season)} | "
+            f"Темп: {snap.temperature_c:+.1f}°C | "
+            f"Ветер: {snap.wind_speed_kmh:.0f} км/ч\n"
+            f"Восход: {snap.sunrise.strftime('%H:%M')} | "
+            f"Закат: {snap.sunset.strftime('%H:%M')} | "
+            f"Источник: {snap.source}"
+        )
+
+    def _on_search(self) -> None:
+        query = self.city_edit.text().strip()
+        if not query:
+            return
+        try:
+            results = search_cities(query)
+        except Exception as exc:
+            QMessageBox.warning(self, "Ошибка поиска", f"Не удалось найти город: {exc}")
+            return
+
+        self.city_results.clear()
+        if not results:
+            self.city_results.hide()
+            QMessageBox.information(self, "Поиск города", "Ничего не найдено.")
+            return
+
+        for r in results:
+            name = r.get("name", "")
+            country = r.get("country", "")
+            admin = r.get("admin1", "")
+            label = ", ".join(part for part in (name, admin, country) if part)
+            item = QListWidgetItem(label)
+            item.setData(Qt.ItemDataRole.UserRole, (name, r["latitude"], r["longitude"]))
+            self.city_results.addItem(item)
+        self.city_results.show()
+
+    def _on_city_picked(self, item: QListWidgetItem) -> None:
+        name, lat, lon = item.data(Qt.ItemDataRole.UserRole)
+        self.city_edit.setText(name)
+        self._selected_lat = float(lat)
+        self._selected_lon = float(lon)
+        self.coords_label.setText(f"{self._selected_lat:.4f}, {self._selected_lon:.4f}")
+        self.city_results.hide()
+
+    def _on_auto_ip(self) -> None:
+        loc = detect_location_by_ip()
+        if not loc:
+            QMessageBox.warning(self, "Геолокация", "Не удалось определить регион по IP.")
+            return
+        self.city_edit.setText(loc["city"])
+        self._selected_lat = loc["latitude"]
+        self._selected_lon = loc["longitude"]
+        self.coords_label.setText(f"{self._selected_lat:.4f}, {self._selected_lon:.4f}")
+
+    def _on_save(self) -> None:
+        self.cfg.city = self.city_edit.text().strip() or self.cfg.city
+        self.cfg.latitude = self._selected_lat
+        self.cfg.longitude = self._selected_lon
+        self.cfg.weather_provider = self.provider_combo.currentData()
+        self.cfg.sync_interval_minutes = self.sync_spin.value()
+        self.cfg.season_mode = self.season_combo.currentData()
+        self.cfg.intensity_scale = self.intensity_spin.value()
+        self.cfg.show_sun = self.chk_sun.isChecked()
+        self.cfg.sun_behind_icons = self.chk_sun_behind.isChecked()
+        self.cfg.show_snowplow = self.chk_plow.isChecked()
+        self.cfg.enable_icon_snow = self.chk_icon_snow.isChecked()
+        self.cfg.autostart = self.chk_autostart.isChecked()
+        self.on_apply(self.cfg)
+        self.accept()
