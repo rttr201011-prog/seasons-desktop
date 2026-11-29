@@ -18,7 +18,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication, QWidget
 
 from .config import AppConfig
-from .platform_win import make_click_through, send_to_bottom
+from .platform_win import get_desktop_icon_positions, make_click_through, send_to_bottom
 from .weather import WeatherSnapshot
 
 
@@ -61,7 +61,9 @@ class OverlayWindow(QWidget):
 
         self._particles: list[Particle] = []
         self._snow_bins: list[float] = []
+        self._icon_positions: list[tuple[float, float]] = []
         self._icon_snow: list[float] = []
+        self._icon_refresh_timer = 0.0
         self._taskbar_y: int = 0
         self._taskbar_height: int = 48
 
@@ -103,9 +105,22 @@ class OverlayWindow(QWidget):
         if len(self._snow_bins) != num_bins:
             self._snow_bins = [0.0] * num_bins
 
-        # Subtle snow caps on typical desktop icon rows on the left side
-        if not self._icon_snow:
-            self._icon_snow = [0.0] * 14
+        self._refresh_icon_positions()
+
+    def _refresh_icon_positions(self) -> None:
+        raw = get_desktop_icon_positions()
+        if not raw:
+            self._icon_positions = []
+            self._icon_snow = []
+            return
+        screen = QApplication.primaryScreen()
+        dpr = screen.devicePixelRatio() if screen else 1.0
+        # LVM_GETITEMPOSITION returns the top-left of the icon cell; convert to logical px
+        new_pos = [(x / dpr, y / dpr) for x, y in raw]
+        if len(new_pos) != len(self._icon_snow):
+            old_level = (sum(self._icon_snow) / len(self._icon_snow)) if self._icon_snow else 0.0
+            self._icon_snow = [old_level] * len(new_pos)
+        self._icon_positions = new_pos
 
     def set_snapshot(self, snapshot: WeatherSnapshot) -> None:
         self.snapshot = snapshot
@@ -287,11 +302,17 @@ class OverlayWindow(QWidget):
 
         self._particles = kept
 
-        # Icon-grid snow accumulation (left 2 columns of desktop icons) & spring melting
+        # Refresh real desktop icon positions periodically (every 3s)
+        self._icon_refresh_timer += dt
+        if self._icon_refresh_timer >= 3.0:
+            self._icon_refresh_timer = 0.0
+            self._refresh_icon_positions()
+
+        # Icon snow accumulation on real icons & spring melting
         if season == "winter" and self.cfg.enable_icon_snow:
             grow = 0.35 * (self.snapshot.intensity if self.snapshot else 0.5) * dt
             for i in range(len(self._icon_snow)):
-                self._icon_snow[i] = min(7.5, self._icon_snow[i] + grow * random.uniform(0.5, 1.3))
+                self._icon_snow[i] = min(7.0, self._icon_snow[i] + grow * random.uniform(0.6, 1.2))
         else:
             # Spring / Summer / Autumn melt snow smoothly!
             melt_rate = 2.6 if season == "spring" else 4.0
@@ -393,20 +414,25 @@ class OverlayWindow(QWidget):
             self._draw_particle(painter, p)
 
     def _draw_icon_snow(self, painter: QPainter) -> None:
+        if not self._icon_positions or not self._icon_snow:
+            return
         painter.setPen(Qt.PenStyle.NoPen)
-        col_x = [26.0, 108.0]
-        row_step = 94.0
-        for idx, amount in enumerate(self._icon_snow):
+        for (ix, iy), amount in zip(self._icon_positions, self._icon_snow):
             if amount <= 0.3:
                 continue
-            col = idx // 7
-            row = idx % 7
-            x = col_x[col % len(col_x)]
-            y = 22.0 + row * row_step
-            if y + 30 > self._taskbar_y:
+            if iy + 30 > self._taskbar_y:
                 continue
-            painter.setBrush(QColor(240, 247, 255, int(min(215, amount * 28))))
-            painter.drawRoundedRect(QRectF(x, y, 48.0, amount), 4.0, 4.0)
+            # Center a soft curved snow mound on top of the actual icon graphic (~46px wide)
+            cap_w = 44.0
+            cx = ix + 15.0
+            cy = iy + 6.0
+            mound = QPainterPath()
+            mound.moveTo(cx, cy)
+            mound.quadTo(cx + cap_w * 0.5, cy - amount * 1.45, cx + cap_w, cy)
+            mound.quadTo(cx + cap_w * 0.5, cy + 2.2, cx, cy)
+            mound.closeSubpath()
+            painter.setBrush(QColor(244, 250, 255, int(min(225, amount * 32))))
+            painter.drawPath(mound)
 
     def _draw_taskbar_snow(self, painter: QPainter) -> None:
         if not self._snow_bins:
