@@ -398,18 +398,14 @@ class OverlayWindow(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        # 1. Draw subtle snow caps on left-side desktop icon slots
-        if self.cfg.enable_icon_snow:
-            self._draw_icon_snow(painter)
-
-        # 2. Draw taskbar snowdrifts
+        # 1. Draw taskbar snowdrifts
         self._draw_taskbar_snow(painter)
 
-        # 3. Draw yellow snowplow on the taskbar
+        # 2. Draw yellow snowplow on the taskbar
         if self._plow_active:
             self._draw_snowplow(painter, self._plow_x, self._taskbar_y, self._plow_dir)
 
-        # 4. Draw falling particles (snow, leaves, petals, fireflies, spray)
+        # 3. Draw falling particles (snow, leaves, petals, fireflies, spray)
         for p in self._particles:
             self._draw_particle(painter, p)
 
