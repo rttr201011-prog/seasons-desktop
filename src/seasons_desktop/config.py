@@ -13,15 +13,10 @@ class AppConfig:
     latitude: float = 55.7558
     longitude: float = 37.6173
     language: str = "ru"  # "ru" | "en"
-    weather_provider: str = "open-meteo"
-    weather_api_key: str = ""
     sync_interval_minutes: int = 20
     season_mode: str = "auto"  # "auto" | "winter" | "spring" | "summer" | "autumn"
     intensity_scale: float = 1.0
-    show_sun: bool = True
     show_snowplow: bool = True
-    enable_icon_snow: bool = False
-    sun_behind_icons: bool = True
     autostart: bool = False
     configured: bool = False
 

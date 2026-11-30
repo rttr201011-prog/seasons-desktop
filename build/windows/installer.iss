@@ -1,5 +1,5 @@
 #define MyAppName "Seasons Desktop"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.2.0"
 #define MyAppPublisher "Seasons Desktop"
 #define MyAppExeName "SeasonsDesktop.exe"
 
@@ -10,13 +10,18 @@ AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
+DisableWelcomePage=no
+DisableDirPage=no
 DisableProgramGroupPage=yes
 OutputDir=..\..\dist
 OutputBaseFilename=SeasonsDesktop-Setup-Win10-11
 SetupIconFile=..\..\assets\icon.ico
-Compression=lzma
-SolidCompression=yes
+WizardImageFile=..\..\assets\wizard_large.bmp
+WizardSmallImageFile=..\..\assets\wizard_small.bmp
 WizardStyle=modern
+WizardResizable=no
+Compression=lzma2/ultra64
+SolidCompression=yes
 PrivilegesRequired=lowest
 ShowLanguageDialog=yes
 
@@ -31,7 +36,7 @@ english.AutostartTask=Launch automatically with Windows
 english.AdditionalGroup=Additional options:
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 Name: "autostart"; Description: "{cm:AutostartTask}"; GroupDescription: "{cm:AdditionalGroup}"
 
 [Files]

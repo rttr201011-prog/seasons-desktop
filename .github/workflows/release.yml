@@ -50,17 +50,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
 
-      - name: Build Linux binary
+      - name: Build Linux app & GUI Installer
         run: |
           pyinstaller --noconfirm --windowed --name SeasonsDesktop --add-data "assets:assets" --paths src src/seasons_desktop/main.py
-
-      - name: Build .deb package & bilingual tar.gz installer
-        run: |
-          chmod +x build/linux/build_deb.sh build/linux/install_linux.sh
+          chmod +x build/linux/build_deb.sh
           ./build/linux/build_deb.sh
-          cp build/linux/install_linux.sh dist/
-          cp assets/icon.png dist/
-          tar -czf dist/SeasonsDesktop-Linux-x86_64.tar.gz -C dist SeasonsDesktop install_linux.sh icon.png
+          pyinstaller --noconfirm --onefile --windowed --name SeasonsDesktop-Installer-Linux-x86_64 --add-data "assets:assets" --add-data "dist/SeasonsDesktop:payload" installer/installer_gui.py
+          tar -czf dist/SeasonsDesktop-Installer-Linux-x86_64.tar.gz -C dist SeasonsDesktop-Installer-Linux-x86_64
 
       - name: Upload Linux Installers
         uses: actions/upload-artifact@v4
@@ -68,7 +64,7 @@ jobs:
           name: linux-installers
           path: |
             dist/*.deb
-            dist/*.tar.gz
+            dist/SeasonsDesktop-Installer-Linux-x86_64.tar.gz
 
   build-macos:
     runs-on: macos-latest
@@ -84,10 +80,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
 
-      - name: Build macOS .app & .dmg installer
+      - name: Build macOS .app, GUI Installer & .dmg
         run: |
           pyinstaller --noconfirm --windowed --name "Seasons Desktop" --icon assets/icon.png --add-data "assets:assets" --paths src src/seasons_desktop/main.py
+          mkdir -p build/mac_payload
+          cp -R "dist/Seasons Desktop.app" build/mac_payload/
+          pyinstaller --noconfirm --windowed --name "Install Seasons Desktop" --icon assets/icon.png --add-data "assets:assets" --add-data "build/mac_payload:payload" installer/installer_gui.py
           mkdir -p dist/dmg
+          cp -R "dist/Install Seasons Desktop.app" dist/dmg/
           cp -R "dist/Seasons Desktop.app" dist/dmg/
           ln -s /Applications dist/dmg/Applications
           hdiutil create -volname "Seasons Desktop" -srcfolder dist/dmg -ov -format UDZO dist/SeasonsDesktop-macOS.dmg

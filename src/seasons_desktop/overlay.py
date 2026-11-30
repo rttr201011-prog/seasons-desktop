@@ -297,27 +297,12 @@ class OverlayWindow(QWidget):
 
         self._particles = kept
 
-        # Refresh real desktop icon positions periodically (every 3s)
-        self._icon_refresh_timer += dt
-        if self._icon_refresh_timer >= 3.0:
-            self._icon_refresh_timer = 0.0
-            self._refresh_icon_positions()
-
         # Keep snow in winter; melt smoothly in spring/summer/autumn
-        if season == "winter":
-            if self.cfg.enable_icon_snow:
-                grow = 0.35 * (self.snapshot.intensity if self.snapshot else 0.5) * dt
-                for i in range(len(self._icon_snow)):
-                    self._icon_snow[i] = min(7.0, self._icon_snow[i] + grow * random.uniform(0.6, 1.2))
-        else:
-            # Spring / Summer / Autumn melt snow smoothly!
+        if season != "winter":
             melt_rate = 2.6 if season == "spring" else 4.0
             for i in range(len(self._snow_bins)):
                 if self._snow_bins[i] > 0:
                     self._snow_bins[i] = max(0.0, self._snow_bins[i] - melt_rate * dt)
-            for i in range(len(self._icon_snow)):
-                if self._icon_snow[i] > 0:
-                    self._icon_snow[i] = max(0.0, self._icon_snow[i] - (melt_rate * 0.6) * dt)
 
         # Trigger yellow snowplow automatically when taskbar snow builds up
         if (

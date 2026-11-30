@@ -275,12 +275,10 @@ class SettingsDialog(QDialog):
         self.cfg.latitude = self._selected_lat
         self.cfg.longitude = self._selected_lon
         self.cfg.language = lang
-        self.cfg.weather_provider = "open-meteo"
         self.cfg.sync_interval_minutes = self.sync_spin.value()
         self.cfg.season_mode = self.season_combo.currentData()
         self.cfg.intensity_scale = self.intensity_spin.value()
         self.cfg.show_snowplow = self.chk_plow.isChecked()
-        self.cfg.enable_icon_snow = False
         self.cfg.autostart = self.chk_autostart.isChecked()
         self.cfg.configured = True
         self.on_apply(self.cfg)
