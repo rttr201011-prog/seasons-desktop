@@ -23,7 +23,7 @@ jobs:
 
       - name: Build Windows binary
         run: |
-          pyinstaller --noconfirm --windowed --name SeasonsDesktop --icon assets/icon.ico --add-data "assets;assets" --paths src src/seasons_desktop/main.py
+          pyinstaller --noconfirm --windowed --name SeasonsDesktop --icon assets/icon.ico --add-data "assets;assets" --paths src run_app.py
 
       - name: Install Inno Setup & build Windows 10/11 installer
         run: |
@@ -52,7 +52,7 @@ jobs:
 
       - name: Build Linux app & GUI Installer
         run: |
-          pyinstaller --noconfirm --windowed --name SeasonsDesktop --add-data "assets:assets" --paths src src/seasons_desktop/main.py
+          pyinstaller --noconfirm --windowed --name SeasonsDesktop --add-data "assets:assets" --paths src run_app.py
           chmod +x build/linux/build_deb.sh
           ./build/linux/build_deb.sh
           pyinstaller --noconfirm --onefile --windowed --name SeasonsDesktop-Installer-Linux-x86_64 --add-data "assets:assets" --add-data "dist/SeasonsDesktop:payload" installer/installer_gui.py
@@ -83,9 +83,9 @@ jobs:
 
       - name: Build macOS .app, GUI Installer & .dmg
         run: |
-          pyinstaller --noconfirm --windowed --name "Seasons Desktop" --icon assets/icon.png --add-data "assets:assets" --paths src src/seasons_desktop/main.py
+          pyinstaller --noconfirm --windowed --name "Seasons Desktop" --icon assets/icon.png --add-data "assets:assets" --paths src run_app.py
           mkdir -p build/mac_payload
-          cp -R "dist/Seasons Desktop.app" build/mac_payload/
+          tar -czf build/mac_payload/app.tar.gz -C dist "Seasons Desktop.app"
           pyinstaller --noconfirm --windowed --name "Install Seasons Desktop" --icon assets/icon.png --add-data "assets:assets" --add-data "build/mac_payload:payload" installer/installer_gui.py
           mkdir -p dist/dmg
           cp -R "dist/Install Seasons Desktop.app" dist/dmg/

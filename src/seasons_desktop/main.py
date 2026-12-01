@@ -21,7 +21,8 @@ from .weather import WeatherSnapshot, fallback_snapshot, fetch_weather
 
 
 def _create_tray_icon() -> QIcon:
-    icon_path = Path(__file__).resolve().parent.parent.parent / "assets" / "icon.png"
+    base = Path(sys._MEIPASS) if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS") else Path(__file__).resolve().parent.parent.parent
+    icon_path = base / "assets" / "icon.png"
     if icon_path.exists():
         return QIcon(str(icon_path))
     pm = QPixmap(64, 64)

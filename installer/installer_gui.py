@@ -6,6 +6,7 @@ import plistlib
 import shutil
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, Signal
@@ -113,14 +114,19 @@ class InstallWorker(QThread):
         try:
             self.progress.emit(10)
             if sys.platform == "darwin":
+                archive = self.payload_dir / "app.tar.gz"
                 app_src = self.payload_dir / "Seasons Desktop.app"
-                if not app_src.exists():
-                    raise FileNotFoundError(f"Payload not found: {app_src}")
                 self.target_dir.mkdir(parents=True, exist_ok=True)
                 app_dst = self.target_dir / "Seasons Desktop.app"
                 if app_dst.exists():
                     shutil.rmtree(app_dst)
-                shutil.copytree(app_src, app_dst)
+                if archive.exists():
+                    with tarfile.open(archive, "r:gz") as tf:
+                        tf.extractall(self.target_dir)
+                elif app_src.exists():
+                    shutil.copytree(app_src, app_dst)
+                else:
+                    raise FileNotFoundError(f"Payload not found in {self.payload_dir}")
                 exe_path = app_dst / "Contents" / "MacOS" / "Seasons Desktop"
             else:
                 if not self.payload_dir.exists():

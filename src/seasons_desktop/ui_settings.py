@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -40,7 +41,8 @@ class SettingsDialog(QDialog):
         self.snapshot = snapshot
         self.on_apply = on_apply
         self.setMinimumWidth(470)
-        icon_path = Path(__file__).resolve().parent.parent.parent / "assets" / "icon.png"
+        base = Path(sys._MEIPASS) if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS") else Path(__file__).resolve().parent.parent.parent
+        icon_path = base / "assets" / "icon.png"
         if icon_path.exists():
             self.setWindowIcon(QIcon(str(icon_path)))
         self.setStyleSheet(
