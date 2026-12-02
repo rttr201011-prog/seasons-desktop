@@ -21,14 +21,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller pillow
 
-      - name: Build Windows binary
+      - name: Build Windows binary & Repack-style GUI Installer
         run: |
           pyinstaller --noconfirm --windowed --name SeasonsDesktop --icon assets/icon.ico --add-data "assets;assets" --paths src run_app.py
-
-      - name: Install Inno Setup & build Windows 10/11 installer
-        run: |
-          choco install innosetup -y
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" build\windows\installer.iss
+          pyinstaller --noconfirm --onefile --windowed --name SeasonsDesktop-Setup-Win10-11 --icon assets/icon.ico --add-data "assets;assets" --add-data "dist/SeasonsDesktop;payload" installer/installer_gui.py
 
       - name: Upload Windows Installer
         uses: actions/upload-artifact@v4

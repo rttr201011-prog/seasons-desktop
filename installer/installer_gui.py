@@ -3,14 +3,15 @@ from __future__ import annotations
 import json
 import os
 import plistlib
+import random
 import shutil
 import subprocess
 import sys
 import tarfile
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtCore import QPoint, QPointF, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap, QRadialGradient
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -29,12 +30,13 @@ from PySide6.QtWidgets import (
 
 TEXTS = {
     "ru": {
-        "title": "Установка Seasons Desktop",
+        "title": "Seasons Desktop — Установка",
+        "subtitle": "SEASONS DESKTOP • v0.3",
         "lang": "Язык:",
         "welcome_h": "Добро пожаловать в Seasons Desktop",
         "welcome_p": (
             "Живой оверлей рабочего стола: снег и жёлтый снегоуборщик зимой, "
-            "таяние и лепестки весной, светлячки летом и листопад осенью."
+            "таяние снега и лепестки весной, светлячки летом и листопад осенью."
         ),
         "dir_label": "Папка установки:",
         "browse": "Обзор...",
@@ -43,15 +45,16 @@ TEXTS = {
         "chk_launch": "Запустить Seasons Desktop после установки",
         "btn_install": "Установить",
         "btn_cancel": "Отмена",
-        "installing_h": "Установка файлов...",
-        "installing_p": "Копирование файлов и настройка ярлыков. Пожалуйста, подождите.",
-        "done_h": "Установка завершена!",
+        "installing_h": "Установка Seasons Desktop...",
+        "installing_p": "Копирование файлов и создание ярлыков ({done}/{total})...",
+        "done_h": "Готово! Приложение установлено",
         "done_p": "Seasons Desktop успешно установлен в выбранную папку.",
         "btn_finish": "Готово",
         "err_title": "Ошибка установки",
     },
     "en": {
-        "title": "Seasons Desktop Setup",
+        "title": "Seasons Desktop — Setup",
+        "subtitle": "SEASONS DESKTOP • v0.3",
         "lang": "Language:",
         "welcome_h": "Welcome to Seasons Desktop",
         "welcome_p": (
@@ -65,8 +68,8 @@ TEXTS = {
         "chk_launch": "Launch Seasons Desktop after setup",
         "btn_install": "Install",
         "btn_cancel": "Cancel",
-        "installing_h": "Installing files...",
-        "installing_p": "Copying application files and creating shortcuts. Please wait.",
+        "installing_h": "Installing Seasons Desktop...",
+        "installing_p": "Extracting files and creating shortcuts ({done}/{total})...",
         "done_h": "Installation Complete!",
         "done_p": "Seasons Desktop has been installed to the selected folder.",
         "btn_finish": "Finish",
@@ -90,8 +93,60 @@ def default_install_dir() -> Path:
     return Path.home() / "Applications" / "SeasonsDesktop"
 
 
+class AnimatedBanner(QWidget):
+    """Left-side repack artwork panel with live falling snow & glowing beacon."""
+
+    def __init__(self, banner_path: Path, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(230, 460)
+        self._bg = QPixmap(str(banner_path)).scaled(
+            230, 460, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation
+        ) if banner_path.exists() else QPixmap()
+        self._flakes = [
+            [random.uniform(0, 230), random.uniform(0, 460), random.uniform(1.2, 3.2), random.uniform(24, 52)]
+            for _ in range(36)
+        ]
+        self._t = 0.0
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._step)
+        self._timer.start(30)
+
+    def _step(self) -> None:
+        self._t += 0.03
+        for f in self._flakes:
+            f[1] += f[3] * 0.03
+            f[0] += 8.0 * 0.03
+            if f[1] > 465:
+                f[1] = -5.0
+                f[0] = random.uniform(0, 230)
+            if f[0] > 235:
+                f[0] = -5.0
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if not self._bg.isNull():
+            p.drawPixmap(0, 0, self._bg)
+        else:
+            p.fillRect(self.rect(), QColor(16, 24, 42))
+
+        p.setPen(Qt.PenStyle.NoPen)
+        for fx, fy, fr, _ in self._flakes:
+            p.setBrush(QColor(240, 248, 255, 185))
+            p.drawEllipse(QPointF(fx, fy), fr, fr)
+
+        # Subtle pulsing beacon glow over the snowplow
+        pulse = 0.5 + 0.5 * abs(self._t % 1.0 - 0.5) * 2.0
+        glow = QRadialGradient(QPointF(105, 365), 24)
+        glow.setColorAt(0.0, QColor(255, 145, 25, int(130 * pulse)))
+        glow.setColorAt(1.0, QColor(255, 145, 25, 0))
+        p.setBrush(glow)
+        p.drawEllipse(QPointF(105, 365), 24, 24)
+
+
 class InstallWorker(QThread):
-    progress = Signal(int)
+    progress = Signal(int, int, int)  # pct, done, total
     finished_ok = Signal(str)
     failed = Signal(str)
 
@@ -112,7 +167,7 @@ class InstallWorker(QThread):
 
     def run(self) -> None:
         try:
-            self.progress.emit(10)
+            self.progress.emit(5, 0, 1)
             if sys.platform == "darwin":
                 archive = self.payload_dir / "app.tar.gz"
                 app_src = self.payload_dir / "Seasons Desktop.app"
@@ -139,21 +194,21 @@ class InstallWorker(QThread):
                     dst_file = self.target_dir / rel
                     dst_file.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(src_file, dst_file)
-                    if idx % 10 == 0 or idx == total:
-                        self.progress.emit(10 + int(75 * idx / total))
+                    if idx % 8 == 0 or idx == total:
+                        self.progress.emit(5 + int(85 * idx / total), idx, total)
                 exe_name = "SeasonsDesktop.exe" if sys.platform == "win32" else "SeasonsDesktop"
                 exe_path = self.target_dir / exe_name
                 if sys.platform != "win32" and exe_path.exists():
                     exe_path.chmod(0o755)
 
-            self.progress.emit(90)
+            self.progress.emit(95, 1, 1)
             self._save_initial_language()
             if self.create_shortcut:
                 self._create_shortcut(exe_path)
             if self.autostart:
                 self._configure_autostart(exe_path)
 
-            self.progress.emit(100)
+            self.progress.emit(100, 1, 1)
             self.finished_ok.emit(str(exe_path))
         except Exception as exc:
             self.failed.emit(str(exc))
@@ -176,15 +231,23 @@ class InstallWorker(QThread):
 
     def _create_shortcut(self, exe_path: Path) -> None:
         if sys.platform == "win32":
-            desktop = Path.home() / "Desktop" / "Seasons Desktop.lnk"
-            ps = (
-                "$ws = New-Object -ComObject WScript.Shell; "
-                f'$s = $ws.CreateShortcut("{desktop}"); '
-                f'$s.TargetPath = "{exe_path}"; '
-                f'$s.WorkingDirectory = "{exe_path.parent}"; '
-                '$s.Save()'
-            )
-            subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=False)
+            icon_ico = resource_root() / "assets" / "icon.ico"
+            icon_dst = self.target_dir / "icon.ico"
+            if icon_ico.exists():
+                shutil.copy2(icon_ico, icon_dst)
+            desktop_lnk = Path.home() / "Desktop" / "Seasons Desktop.lnk"
+            start_menu_dir = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+            start_menu_dir.mkdir(parents=True, exist_ok=True)
+            start_lnk = start_menu_dir / "Seasons Desktop.lnk"
+            ps_lines = ["$ws = New-Object -ComObject WScript.Shell"]
+            for lnk in (desktop_lnk, start_lnk):
+                ps_lines.append(f'$s = $ws.CreateShortcut("{lnk}")')
+                ps_lines.append(f'$s.TargetPath = "{exe_path}"')
+                ps_lines.append(f'$s.WorkingDirectory = "{exe_path.parent}"')
+                if icon_dst.exists():
+                    ps_lines.append(f'$s.IconLocation = "{icon_dst}"')
+                ps_lines.append("$s.Save()")
+            subprocess.run(["powershell", "-NoProfile", "-Command", "; ".join(ps_lines)], check=False)
         elif sys.platform != "darwin":
             apps_dir = Path.home() / ".local" / "share" / "applications"
             apps_dir.mkdir(parents=True, exist_ok=True)
@@ -237,58 +300,89 @@ class InstallWorker(QThread):
 class InstallerWindow(QWidget):
     def __init__(self) -> None:
         super().__init__()
-        self.setFixedSize(680, 420)
+        self.setFixedSize(730, 460)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
         root = resource_root()
         icon_path = root / "assets" / "icon.png"
         if icon_path.exists():
             self.setWindowIcon(QIcon(str(icon_path)))
 
+        self._drag_pos: QPoint | None = None
         self.setStyleSheet(
             """
-            QWidget { background: #121722; color: #e8eef8; font-size: 13px; }
+            QWidget#InstallerRoot {
+                background: #101520; color: #e8eef8; font-size: 13px;
+                border: 1px solid #2b3854;
+            }
+            QLabel { color: #d6e1f4; background: transparent; }
             QLineEdit, QComboBox {
-                background: #1b2232; color: #f4f7fc; border: 1px solid #2e3b56;
-                border-radius: 6px; padding: 6px 8px;
+                background: #1a2132; color: #f4f7fc; border: 1px solid #2e3c58;
+                border-radius: 6px; padding: 6px 9px;
             }
             QPushButton {
-                background: #243047; color: #eef4ff; border: 1px solid #354566;
-                border-radius: 6px; padding: 7px 16px; font-weight: 500;
+                background: #222d44; color: #eef4ff; border: 1px solid #354566;
+                border-radius: 6px; padding: 7px 16px; font-weight: 600;
             }
-            QPushButton:hover { background: #2f3f5e; }
+            QPushButton:hover { background: #2d3c5a; }
+            QPushButton#WinBtn {
+                background: transparent; border: none; color: #96a8c8;
+                padding: 4px 10px; font-size: 14px;
+            }
+            QPushButton#WinBtn:hover { background: #263148; color: #ffffff; }
+            QPushButton#CloseBtn {
+                background: transparent; border: none; color: #96a8c8;
+                padding: 4px 10px; font-size: 14px;
+            }
+            QPushButton#CloseBtn:hover { background: #c93b4b; color: #ffffff; }
+            QCheckBox { color: #d6e1f4; spacing: 8px; background: transparent; }
             QProgressBar {
-                background: #1b2232; border: 1px solid #2e3b56; border-radius: 6px;
-                text-align: center; height: 22px;
+                background: #1a2132; border: 1px solid #2e3c58; border-radius: 7px;
+                text-align: center; height: 24px; color: #ffffff; font-weight: 600;
             }
-            QProgressBar::chunk { background: #2f6fed; border-radius: 5px; }
+            QProgressBar::chunk {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #2b6df0, stop:1 #58a6ff);
+                border-radius: 6px;
+            }
             """
         )
+        self.setObjectName("InstallerRoot")
 
         outer = QHBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setContentsMargins(1, 1, 1, 1)
         outer.setSpacing(0)
 
-        # Left artwork banner
-        banner = QLabel()
-        banner.setFixedSize(220, 420)
-        banner_path = root / "assets" / "installer_banner.png"
-        if banner_path.exists():
-            banner.setPixmap(QPixmap(str(banner_path)))
-        outer.addWidget(banner)
+        # Left animated banner
+        outer.addWidget(AnimatedBanner(root / "assets" / "installer_banner.png"))
 
-        # Right content area
+        # Right panel
         right = QWidget()
         right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(24, 18, 24, 20)
+        right_layout.setContentsMargins(24, 12, 18, 22)
 
-        # Top language bar
+        # Custom title bar + language selector
         top_bar = QHBoxLayout()
+        self.brand_lbl = QLabel(TEXTS["ru"]["subtitle"])
+        self.brand_lbl.setStyleSheet("color: #6b84b0; font-size: 11px; font-weight: 700; letter-spacing: 1px;")
+        top_bar.addWidget(self.brand_lbl)
         top_bar.addStretch()
+
         self.lang_lbl = QLabel()
+        self.lang_lbl.setStyleSheet("color: #8fa4c8; font-size: 12px;")
         self.lang_combo = QComboBox()
         self.lang_combo.addItem("Русский", "ru")
         self.lang_combo.addItem("English", "en")
         top_bar.addWidget(self.lang_lbl)
         top_bar.addWidget(self.lang_combo)
+        top_bar.addSpacing(8)
+
+        min_btn = QPushButton("—")
+        min_btn.setObjectName("WinBtn")
+        min_btn.clicked.connect(self.showMinimized)
+        close_btn = QPushButton("✕")
+        close_btn.setObjectName("CloseBtn")
+        close_btn.clicked.connect(self.close)
+        top_bar.addWidget(min_btn)
+        top_bar.addWidget(close_btn)
         right_layout.addLayout(top_bar)
 
         self.stack = QStackedWidget()
@@ -297,15 +391,15 @@ class InstallerWindow(QWidget):
         # Page 0: Config
         p0 = QWidget()
         p0_l = QVBoxLayout(p0)
-        p0_l.setContentsMargins(0, 8, 0, 0)
+        p0_l.setContentsMargins(0, 14, 6, 0)
         self.welcome_h = QLabel()
-        self.welcome_h.setStyleSheet("font-size: 18px; font-weight: 700; color: #ffffff;")
+        self.welcome_h.setStyleSheet("font-size: 20px; font-weight: 700; color: #ffffff;")
         self.welcome_p = QLabel()
         self.welcome_p.setWordWrap(True)
-        self.welcome_p.setStyleSheet("color: #a9b8d4;")
+        self.welcome_p.setStyleSheet("color: #a6b7d4; line-height: 1.35;")
         p0_l.addWidget(self.welcome_h)
         p0_l.addWidget(self.welcome_p)
-        p0_l.addSpacing(12)
+        p0_l.addSpacing(14)
 
         self.dir_label = QLabel()
         p0_l.addWidget(self.dir_label)
@@ -315,7 +409,7 @@ class InstallerWindow(QWidget):
         dir_row.addWidget(self.dir_edit)
         dir_row.addWidget(self.browse_btn)
         p0_l.addLayout(dir_row)
-        p0_l.addSpacing(10)
+        p0_l.addSpacing(12)
 
         self.chk_shortcut = QCheckBox()
         self.chk_shortcut.setChecked(True)
@@ -331,7 +425,9 @@ class InstallerWindow(QWidget):
         p0_btns.addStretch()
         self.cancel_btn = QPushButton()
         self.install_btn = QPushButton()
-        self.install_btn.setStyleSheet("background: #2f6fed; border-color: #4b84f5; color: #ffffff;")
+        self.install_btn.setStyleSheet(
+            "background: #2b6df0; border-color: #4c86ff; color: #ffffff; padding: 8px 24px;"
+        )
         p0_btns.addWidget(self.cancel_btn)
         p0_btns.addWidget(self.install_btn)
         p0_l.addLayout(p0_btns)
@@ -342,15 +438,15 @@ class InstallerWindow(QWidget):
         p1_l = QVBoxLayout(p1)
         p1_l.addStretch()
         self.inst_h = QLabel()
-        self.inst_h.setStyleSheet("font-size: 17px; font-weight: 700; color: #ffffff;")
+        self.inst_h.setStyleSheet("font-size: 18px; font-weight: 700; color: #ffffff;")
         self.inst_p = QLabel()
         self.inst_p.setWordWrap(True)
-        self.inst_p.setStyleSheet("color: #a9b8d4;")
+        self.inst_p.setStyleSheet("color: #a6b7d4;")
         self.prog_bar = QProgressBar()
         self.prog_bar.setRange(0, 100)
         p1_l.addWidget(self.inst_h)
         p1_l.addWidget(self.inst_p)
-        p1_l.addSpacing(14)
+        p1_l.addSpacing(16)
         p1_l.addWidget(self.prog_bar)
         p1_l.addStretch()
         self.stack.addWidget(p1)
@@ -360,17 +456,19 @@ class InstallerWindow(QWidget):
         p2_l = QVBoxLayout(p2)
         p2_l.addStretch()
         self.done_h = QLabel()
-        self.done_h.setStyleSheet("font-size: 18px; font-weight: 700; color: #7ee787;")
+        self.done_h.setStyleSheet("font-size: 20px; font-weight: 700; color: #7ee787;")
         self.done_p = QLabel()
         self.done_p.setWordWrap(True)
-        self.done_p.setStyleSheet("color: #a9b8d4;")
+        self.done_p.setStyleSheet("color: #a6b7d4;")
         p2_l.addWidget(self.done_h)
         p2_l.addWidget(self.done_p)
         p2_l.addStretch()
         p2_btns = QHBoxLayout()
         p2_btns.addStretch()
         self.finish_btn = QPushButton()
-        self.finish_btn.setStyleSheet("background: #2f6fed; border-color: #4b84f5; color: #ffffff;")
+        self.finish_btn.setStyleSheet(
+            "background: #2b6df0; border-color: #4c86ff; color: #ffffff; padding: 8px 26px;"
+        )
         p2_btns.addWidget(self.finish_btn)
         p2_l.addLayout(p2_btns)
         self.stack.addWidget(p2)
@@ -388,12 +486,24 @@ class InstallerWindow(QWidget):
 
         self._retranslate()
 
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_pos = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._drag_pos is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self.move(event.globalPosition().toPoint() - self._drag_pos)
+
+    def mouseReleaseEvent(self, _event) -> None:
+        self._drag_pos = None
+
     def _lang(self) -> str:
         return self.lang_combo.currentData() or "ru"
 
     def _retranslate(self) -> None:
         t = TEXTS[self._lang()]
         self.setWindowTitle(t["title"])
+        self.brand_lbl.setText(t["subtitle"])
         self.lang_lbl.setText(t["lang"])
         self.welcome_h.setText(t["welcome_h"])
         self.welcome_p.setText(t["welcome_p"])
@@ -405,7 +515,7 @@ class InstallerWindow(QWidget):
         self.install_btn.setText(t["btn_install"])
         self.cancel_btn.setText(t["btn_cancel"])
         self.inst_h.setText(t["installing_h"])
-        self.inst_p.setText(t["installing_p"])
+        self.inst_p.setText(t["installing_p"].format(done=0, total=1))
         self.done_h.setText(t["done_h"])
         self.done_p.setText(t["done_p"])
         self.finish_btn.setText(t["btn_finish"])
@@ -427,10 +537,14 @@ class InstallerWindow(QWidget):
             create_shortcut=self.chk_shortcut.isChecked(),
             autostart=self.chk_autostart.isChecked(),
         )
-        self._worker.progress.connect(self.prog_bar.setValue)
+        self._worker.progress.connect(self._on_progress)
         self._worker.finished_ok.connect(self._on_done)
         self._worker.failed.connect(self._on_fail)
         self._worker.start()
+
+    def _on_progress(self, pct: int, done: int, total: int) -> None:
+        self.prog_bar.setValue(pct)
+        self.inst_p.setText(TEXTS[self._lang()]["installing_p"].format(done=done, total=total))
 
     def _on_done(self, exe_path: str) -> None:
         self._installed_exe = exe_path
